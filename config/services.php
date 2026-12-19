@@ -38,6 +38,15 @@ return [
     'nba' => [
         'key' => env('NBA_API_KEY'),
         'url' => env('NBA_API_URL', 'https://v2.nba.api-sports.io'),
+        'timeout' => (int) env('NBA_API_TIMEOUT', 10),
+        'daily_budget' => (int) env('NBA_API_DAILY_BUDGET', 85),
+        'per_minute_limit' => (int) env('NBA_API_PER_MINUTE_LIMIT', 10),
+        'cache_ttl' => [
+            'teams' => (int) env('NBA_CACHE_TTL_TEAMS', 86400),
+            'player' => (int) env('NBA_CACHE_TTL_PLAYER', 86400),
+            'games_current' => (int) env('NBA_CACHE_TTL_GAMES_CURRENT', 300),
+            'games_historical' => (int) env('NBA_CACHE_TTL_GAMES_HISTORICAL', 604800),
+        ],
     ],
 
 ];

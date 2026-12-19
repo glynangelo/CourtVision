@@ -1,13 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { InertiaLinkProps } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import {
-    ArrowRight,
-    Check,
-    ChevronLeft,
-    ChevronRight,
-    Database,
-} from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -118,88 +112,6 @@ export function InsightCard({
                     </Link>
                 </CardContent>
             )}
-        </Card>
-    );
-}
-
-export function DataPlaceholder({
-    title,
-    description,
-    items,
-}: {
-    title: string;
-    description: string;
-    items: string[];
-}) {
-    return (
-        <Card className="border-dashed border-primary/30 bg-card/60 shadow-none">
-            <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="max-w-2xl">
-                    <div className="flex items-center gap-2 text-sm font-medium text-primary">
-                        <Database className="size-4" />
-                        Data workspace preview
-                    </div>
-                    <CardTitle className="mt-2 text-2xl tracking-tight">
-                        {title}
-                    </CardTitle>
-                    <CardDescription className="mt-2 leading-6">
-                        {description}
-                    </CardDescription>
-                </div>
-                <Badge
-                    variant="secondary"
-                    className="w-fit shrink-0 border border-border/70"
-                >
-                    Integration pending
-                </Badge>
-            </CardHeader>
-
-            <CardContent className="space-y-6">
-                <div
-                    aria-hidden="true"
-                    className="rounded-xl border border-border/60 bg-background/50 p-4"
-                >
-                    <div className="flex items-center justify-between gap-4">
-                        <div className="h-2.5 w-28 rounded-full bg-muted-foreground/25" />
-                        <div className="h-6 w-20 rounded-full bg-primary/15" />
-                    </div>
-                    <div className="mt-5 space-y-3">
-                        {[0, 1, 2].map((row) => (
-                            <div
-                                key={row}
-                                className="flex items-center gap-3 rounded-lg border border-border/50 bg-card/70 p-3"
-                            >
-                                <div className="size-9 shrink-0 rounded-full bg-muted" />
-                                <div className="flex-1 space-y-2">
-                                    <div className="h-2.5 w-2/5 rounded-full bg-muted-foreground/25" />
-                                    <div className="h-2 w-3/5 rounded-full bg-muted-foreground/15" />
-                                </div>
-                                <div className="hidden h-6 w-14 rounded-full bg-primary/15 sm:block" />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
-                    <Database className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                    No live NBA data is displayed in this preview. This space is
-                    reserved for verified API-Sports data in a later phase.
-                </p>
-
-                <ul className="grid gap-3 sm:grid-cols-3">
-                    {items.map((item) => (
-                        <li
-                            key={item}
-                            className="flex items-start gap-2.5 rounded-lg border border-border/60 bg-background/40 px-3 py-2.5 text-sm"
-                        >
-                            <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                                <Check className="size-3" />
-                            </span>
-                            <span>{item}</span>
-                        </li>
-                    ))}
-                </ul>
-            </CardContent>
         </Card>
     );
 }

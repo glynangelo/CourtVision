@@ -54,9 +54,9 @@ const threads: {
 ];
 
 const foundationChecks = [
-    'Public narrative routes and responsive layout',
+    'Public narrative routes with real, cached NBA data',
     'Existing Fortify authentication and settings preserved',
-    'Protected dashboard and My Analyses workspace shell',
+    'Private My Analyses workspace with create, edit, and delete',
 ];
 
 export default function NbaConclusion() {
@@ -136,9 +136,8 @@ export default function NbaConclusion() {
                             <p className="mt-4 max-w-2xl leading-7 text-muted-foreground">
                                 The public chapters are open to everyone.
                                 CourtVision&apos;s personal workspace is
-                                protected by your account and reserved for
-                                saving and managing your own analyses as the
-                                platform grows.
+                                protected by your account and lets you save,
+                                edit, and manage your own analyses.
                             </p>
 
                             <div className="mt-7 flex flex-wrap gap-3">
@@ -179,16 +178,15 @@ export default function NbaConclusion() {
                                     variant="secondary"
                                     className="w-fit border border-border/70"
                                 >
-                                    Foundation preview
+                                    Phase 2 workspace
                                 </Badge>
                                 <CardTitle className="mt-2 text-lg tracking-tight">
                                     What is ready today
                                 </CardTitle>
                                 <CardDescription className="leading-6">
-                                    CourtVision is being delivered in phases.
-                                    Live NBA data and saved analyses are not
-                                    fabricated or simulated here—they arrive in
-                                    later phases.
+                                    Live NBA data is loaded server-side with
+                                    caching and quota protection, and saved
+                                    analyses are private to each account.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>

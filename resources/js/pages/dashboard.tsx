@@ -59,8 +59,9 @@ export default function Dashboard() {
                     </h1>
                     <p className="mt-3 max-w-2xl leading-7 text-muted-foreground">
                         Explore the public NBA narrative, then step into your
-                        protected workspace. Live league data and saved analyses
-                        will be connected in later phases.
+                        protected workspace. Live league data is loaded through
+                        the Laravel backend, and your saved analyses live in
+                        your private library.
                     </p>
                     <div className="mt-6 flex flex-wrap gap-3">
                         <Button asChild>
@@ -130,10 +131,10 @@ export default function Dashboard() {
                                 My Analyses
                             </CardTitle>
                             <CardDescription className="leading-6">
-                                Your personal analysis workspace is prepared and
-                                protected. Saving, editing, and organizing
-                                user-owned analyses will be implemented in a
-                                later phase.
+                                Your personal analysis workspace is protected.
+                                Create, edit, and organize your own game, team,
+                                and player analyses; only you can view or change
+                                them.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="mt-auto">

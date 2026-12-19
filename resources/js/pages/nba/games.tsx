@@ -1,19 +1,35 @@
-import { Head } from '@inertiajs/react';
-import { CalendarDays, Clock, Layers, TrendingUp } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
 import {
-    DataPlaceholder,
+    AlertTriangle,
+    CalendarDays,
+    Clock,
+    Layers,
+    Search,
+    TrendingUp,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { GameCard } from '@/components/nba/data-cards';
+import { DataEmptyState, DataStatusBanner } from '@/components/nba/data-status';
+import {
     InsightCard,
     NarrativeHero,
     SectionPager,
 } from '@/components/nba/narrative-ui';
-import { conclusion, players } from '@/routes';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+import { conclusion, games, players } from '@/routes';
+import type { Game, NbaMeta } from '@/types';
 
 const focusAreas = [
     {
         icon: CalendarDays,
         title: 'Matchups & results',
         description:
-            'Games connect two teams and their players in a single event. Date-based listings will make it possible to see who played, when, and how the scoreboard settled.',
+            'Games connect two teams and their players in a single event. Date-based listings show who played, when, and how the scoreboard settled.',
     },
     {
         icon: Clock,
@@ -25,17 +41,60 @@ const focusAreas = [
         icon: TrendingUp,
         title: 'Patterns over time',
         description:
-            'When verified historical data is available within plan limits, patterns across games can add depth without inventing trends the data does not support.',
+            'Historical dates are only shown when the active provider plan allows them. The interface explains plan limits instead of inventing trends.',
     },
 ];
 
-export default function NbaGames() {
+type Props = {
+    games: Game[];
+    date: string;
+    meta: NbaMeta;
+};
+
+export default function NbaGames({ games: gameList, date, meta }: Props) {
+    const [selectedDate, setSelectedDate] = useState(date);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        setSelectedDate(date);
+    }, [date]);
+
+    const visit = (nextDate: string, refresh = false) => {
+        const params: Record<string, string | number> = { date: nextDate };
+
+        if (refresh) {
+            params.refresh = 1;
+        }
+
+        router.get(games.url(), params, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['games', 'date', 'meta'],
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
+        });
+    };
+
+    const submit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (selectedDate !== '') {
+            visit(selectedDate);
+        }
+    };
+
+    const today = () => {
+        const value = new Date().toISOString().slice(0, 10);
+        setSelectedDate(value);
+        visit(value);
+    };
+
     return (
         <>
             <Head title="The Games: Where Performance Becomes Results" />
 
             <NarrativeHero
-                eyebrow="Section 03 · Games"
+                eyebrow="Section 03 - Games"
                 title="The Games: Where Performance Becomes Results"
                 description="Teams provide structure and players provide execution, but the game is where both are tested. Every matchup turns preparation, roles, and decisions into a result that can be examined."
             />
@@ -58,11 +117,11 @@ export default function NbaGames() {
                             made possession by possession.
                         </p>
                         <p>
-                            CourtVision will present game data with the same
-                            discipline as the earlier chapters. Data
-                            availability will follow the verified API plan—so
-                            the interface will be clear about what is available,
-                            what is cached, and what is not.
+                            CourtVision presents game data with the same
+                            discipline as the earlier chapters. Availability
+                            follows the verified API plan, so the interface is
+                            clear about what is live, what is cached, and what
+                            the current plan cannot access.
                         </p>
                         <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                             <Layers className="size-4 text-primary" />
@@ -97,15 +156,112 @@ export default function NbaGames() {
                 </section>
 
                 <section>
-                    <DataPlaceholder
-                        title="Games data workspace"
-                        description="Date-based game listings, scores, and status views will appear here after the verified Games endpoint is connected through Laravel. Historical views will respect the access limits of the active API plan."
-                        items={[
-                            'Date-based game listings',
-                            'Scores & game status',
-                            'Plan-aware data notices',
-                        ]}
-                    />
+                    <div className="max-w-2xl">
+                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+                            Scoreboard by date
+                        </p>
+                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
+                            Games, scores, and status
+                        </h2>
+                        <p className="mt-3 leading-7 text-muted-foreground">
+                            Games are requested only for the date you choose.
+                            Today&apos;s slate is cached for 5 minutes; past
+                            dates are cached for 7 days when the provider plan
+                            permits access. Historical dates outside the plan
+                            window are reported clearly.
+                        </p>
+                    </div>
+
+                    <div className="mt-8 space-y-5">
+                        <DataStatusBanner
+                            meta={meta}
+                            title="Games data"
+                            onRefresh={() => visit(selectedDate, true)}
+                            refreshing={loading}
+                        />
+
+                        <form
+                            onSubmit={submit}
+                            className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/60 p-4 sm:flex-row sm:items-end"
+                        >
+                            <div className="grid flex-1 gap-1.5">
+                                <Label htmlFor="game-date">Game date</Label>
+                                <Input
+                                    id="game-date"
+                                    type="date"
+                                    value={selectedDate}
+                                    onChange={(event) =>
+                                        setSelectedDate(event.target.value)
+                                    }
+                                    required
+                                />
+                            </div>
+
+                            <div className="flex flex-wrap items-end gap-2">
+                                <Button type="submit" disabled={loading}>
+                                    {loading ? (
+                                        <Spinner />
+                                    ) : (
+                                        <Search className="size-4" />
+                                    )}
+                                    Load games
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={today}
+                                    disabled={loading}
+                                >
+                                    <CalendarDays className="size-4" />
+                                    Today
+                                </Button>
+                            </div>
+                        </form>
+
+                        {meta.status === 'unsupported' && (
+                            <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6 text-amber-800 dark:text-amber-200">
+                                <AlertTriangle className="mt-1 size-4 shrink-0" />
+                                <div>
+                                    <p className="font-medium">
+                                        This date is outside the accessible
+                                        window for the current plan.
+                                    </p>
+                                    <p className="mt-1">
+                                        The provider rejected this historical
+                                        date. Choose a recent date that falls
+                                        within the free plan&apos;s allowed
+                                        range.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {gameList.length > 0 ? (
+                            <div
+                                className={cn(
+                                    'grid gap-4 md:grid-cols-2',
+                                    loading && 'opacity-60',
+                                )}
+                            >
+                                {gameList.map((game) => (
+                                    <GameCard key={game.id} game={game} />
+                                ))}
+                            </div>
+                        ) : (
+                            <DataEmptyState
+                                icon={CalendarDays}
+                                title={
+                                    meta.status === 'unsupported'
+                                        ? 'This date is unavailable'
+                                        : 'No games for this date'
+                                }
+                                description={
+                                    meta.message ??
+                                    'The provider returned no games for the selected date. Try another date.'
+                                }
+                            />
+                        )}
+                    </div>
                 </section>
 
                 <SectionPager

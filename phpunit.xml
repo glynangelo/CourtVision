@@ -29,6 +29,8 @@
         <env name="DB_DATABASE" value="110_FINAL_test" force="true"/>
         <env name="DB_URL" value="" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="NBA_API_KEY" value="" force="true"/>
+        <env name="NBA_API_URL" value="https://nba.test" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

@@ -1,12 +1,33 @@
-import { Head } from '@inertiajs/react';
-import { Activity, ClipboardList, Target, Users } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
 import {
-    DataPlaceholder,
+    Activity,
+    ClipboardList,
+    RotateCcw,
+    Search,
+    Target,
+    UserSearch,
+    Users,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { PlayerCard } from '@/components/nba/data-cards';
+import {
+    DataEmptyState,
+    DataStatusBanner,
+    Pagination,
+} from '@/components/nba/data-status';
+import {
     InsightCard,
     NarrativeHero,
     SectionPager,
 } from '@/components/nba/narrative-ui';
-import { games, teams } from '@/routes';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+import { games, players, teams } from '@/routes';
+import type { NbaMeta, Paginated, Player } from '@/types';
 
 const focusAreas = [
     {
@@ -25,17 +46,103 @@ const focusAreas = [
         icon: Activity,
         title: 'Performance context',
         description:
-            'Where verified statistics are available, this chapter will add player-level evidence—always alongside the role and team context that shapes it.',
+            'Verified profile details are loaded on demand. Missing fields are shown honestly instead of being filled with invented statistics.',
     },
 ];
 
-export default function NbaPlayers() {
+type Props = {
+    players: Paginated<Player>;
+    filters: {
+        q: string;
+        id: number | null;
+        refresh: boolean;
+    };
+    meta: NbaMeta;
+    hasQuery: boolean;
+};
+
+export default function NbaPlayers({
+    players: playerPage,
+    filters,
+    meta,
+    hasQuery,
+}: Props) {
+    const [query, setQuery] = useState(filters.q ?? '');
+    const [playerId, setPlayerId] = useState(
+        filters.id !== null ? String(filters.id) : '',
+    );
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        setQuery(filters.q ?? '');
+        setPlayerId(filters.id !== null ? String(filters.id) : '');
+    }, [filters.q, filters.id]);
+
+    const activeParams = (): Record<string, string | number> => {
+        if (playerId.trim() !== '') {
+            return { id: playerId.trim() };
+        }
+
+        if (query.trim() !== '') {
+            return { q: query.trim() };
+        }
+
+        return {};
+    };
+
+    const visit = (overrides: { refresh?: number } = {}) => {
+        const params: Record<string, string | number> = activeParams();
+
+        if (overrides.refresh !== undefined) {
+            params.refresh = overrides.refresh;
+        }
+
+        router.get(players.url(), params, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['players', 'filters', 'meta', 'hasQuery'],
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
+        });
+    };
+
+    const submit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (playerId.trim() === '' && query.trim() === '') {
+            reset();
+            return;
+        }
+
+        visit();
+    };
+
+    const reset = () => {
+        setQuery('');
+        setPlayerId('');
+
+        router.get(
+            players.url(),
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                only: ['players', 'filters', 'meta', 'hasQuery'],
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
+            },
+        );
+    };
+
+    const canRefresh =
+        hasQuery || playerId.trim() !== '' || query.trim() !== '';
+
     return (
         <>
             <Head title="The Players: The Athletes Behind the Game" />
 
             <NarrativeHero
-                eyebrow="Section 02 · Players"
+                eyebrow="Section 02 - Players"
                 title="The Players: The Athletes Behind the Game"
                 description="Teams set the stage, but players make the action. Behind every possession are athletes with different roles, skills, and responsibilities, all operating inside the context of a team."
             />
@@ -97,15 +204,129 @@ export default function NbaPlayers() {
                 </section>
 
                 <section>
-                    <DataPlaceholder
-                        title="Players data workspace"
-                        description="Player profiles and roster views will appear here after the verified Players endpoint is connected through Laravel. Missing or optional details—such as player images or limited statistics—will be handled gracefully rather than treated as required."
-                        items={[
-                            'Player profile lookup',
-                            'Team-linked roster view',
-                            'Graceful media fallbacks',
-                        ]}
-                    />
+                    <div className="max-w-2xl">
+                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+                            Player lookup
+                        </p>
+                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
+                            Search verified player profiles
+                        </h2>
+                        <p className="mt-3 leading-7 text-muted-foreground">
+                            Nothing is requested from the provider until you
+                            submit a lookup. Profiles and search results are
+                            cached for 24 hours, and missing details such as a
+                            photo are shown as unavailable rather than filled
+                            in.
+                        </p>
+                    </div>
+
+                    <div className="mt-8 space-y-5">
+                        <DataStatusBanner
+                            meta={meta}
+                            title="Players data"
+                            onRefresh={
+                                canRefresh
+                                    ? () => visit({ refresh: 1 })
+                                    : undefined
+                            }
+                            refreshing={loading}
+                        />
+
+                        <form
+                            onSubmit={submit}
+                            className="grid gap-3 rounded-xl border border-border/70 bg-card/60 p-4 md:grid-cols-[minmax(0,1fr)_180px_auto]"
+                        >
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="player-search">
+                                    Player name
+                                </Label>
+                                <Input
+                                    id="player-search"
+                                    value={query}
+                                    onChange={(event) =>
+                                        setQuery(event.target.value)
+                                    }
+                                    placeholder="e.g. LeBron James"
+                                    maxLength={60}
+                                />
+                            </div>
+
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="player-id">
+                                    Or provider player ID
+                                </Label>
+                                <Input
+                                    id="player-id"
+                                    type="number"
+                                    min={1}
+                                    value={playerId}
+                                    onChange={(event) =>
+                                        setPlayerId(event.target.value)
+                                    }
+                                    placeholder="e.g. 265"
+                                />
+                            </div>
+
+                            <div className="flex items-end gap-2">
+                                <Button type="submit" disabled={loading}>
+                                    {loading ? (
+                                        <Spinner />
+                                    ) : (
+                                        <Search className="size-4" />
+                                    )}
+                                    Look up
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={reset}
+                                    disabled={loading}
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            </div>
+                        </form>
+
+                        <p className="text-xs leading-5 text-muted-foreground">
+                            The player ID takes precedence when both fields are
+                            filled. Cached profiles are served without using a
+                            provider request.
+                        </p>
+
+                        {playerPage.data.length > 0 ? (
+                            <div
+                                className={cn(
+                                    'grid gap-4 sm:grid-cols-2 lg:grid-cols-3',
+                                    loading && 'opacity-60',
+                                )}
+                            >
+                                {playerPage.data.map((player) => (
+                                    <PlayerCard
+                                        key={player.id}
+                                        player={player}
+                                    />
+                                ))}
+                            </div>
+                        ) : (
+                            <DataEmptyState
+                                icon={UserSearch}
+                                title={
+                                    hasQuery
+                                        ? 'No player profile to show'
+                                        : 'Search for a player'
+                                }
+                                description={
+                                    meta.message ??
+                                    (hasQuery
+                                        ? 'No player matched this lookup. Try a different name or provider ID.'
+                                        : 'Use the lookup form above to load verified profile data from the server-side provider integration.')
+                                }
+                            />
+                        )}
+
+                        <Pagination paginator={playerPage} />
+                    </div>
                 </section>
 
                 <SectionPager

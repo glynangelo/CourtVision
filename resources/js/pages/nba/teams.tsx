@@ -1,12 +1,39 @@
-import { Head } from '@inertiajs/react';
-import { Building2, Layers, Map, TrendingUp } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
 import {
-    DataPlaceholder,
+    Building2,
+    Layers,
+    Map,
+    RotateCcw,
+    Search,
+    TrendingUp,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { TeamCard } from '@/components/nba/data-cards';
+import {
+    DataEmptyState,
+    DataStatusBanner,
+    Pagination,
+} from '@/components/nba/data-status';
+import {
     InsightCard,
     NarrativeHero,
     SectionPager,
 } from '@/components/nba/narrative-ui';
-import { home, players } from '@/routes';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+import { home, players, teams } from '@/routes';
+import type { NbaMeta, Paginated, Team } from '@/types';
 
 const focusAreas = [
     {
@@ -25,19 +52,106 @@ const focusAreas = [
         icon: TrendingUp,
         title: 'Team performance profile',
         description:
-            'Once verified team data is connected, this chapter will add team-level context without reducing a franchise to one number.',
+            'Team data is loaded through the Laravel backend, cached for 24 hours, and kept honest about when the provider is unavailable.',
     },
 ];
 
-export default function NbaTeams() {
+type Props = {
+    teams: Paginated<Team>;
+    filters: {
+        q: string;
+        conference: string | null;
+        division: string | null;
+        refresh: boolean;
+    };
+    conferences: string[];
+    divisions: string[];
+    meta: NbaMeta;
+};
+
+export default function NbaTeams({
+    teams: teamPage,
+    filters,
+    conferences,
+    divisions,
+    meta,
+}: Props) {
+    const [query, setQuery] = useState(filters.q ?? '');
+    const [conference, setConference] = useState(filters.conference ?? 'all');
+    const [division, setDivision] = useState(filters.division ?? 'all');
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        setQuery(filters.q ?? '');
+        setConference(filters.conference ?? 'all');
+        setDivision(filters.division ?? 'all');
+    }, [filters.q, filters.conference, filters.division]);
+
+    const visit = (
+        overrides: Record<string, string | number | undefined> = {},
+    ) => {
+        const params: Record<string, string | number> = {};
+
+        if (query.trim() !== '') {
+            params.q = query.trim();
+        }
+
+        if (conference !== 'all') {
+            params.conference = conference;
+        }
+
+        if (division !== 'all') {
+            params.division = division;
+        }
+
+        for (const [key, value] of Object.entries(overrides)) {
+            if (value === undefined || value === '') {
+                delete params[key];
+            } else {
+                params[key] = value;
+            }
+        }
+
+        router.get(teams.url(), params, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['teams', 'filters', 'meta'],
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
+        });
+    };
+
+    const submit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        visit();
+    };
+
+    const reset = () => {
+        setQuery('');
+        setConference('all');
+        setDivision('all');
+
+        router.get(
+            teams.url(),
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                only: ['teams', 'filters', 'meta'],
+                onStart: () => setLoading(true),
+                onFinish: () => setLoading(false),
+            },
+        );
+    };
+
     return (
         <>
             <Head title="The Teams: Understanding the Competition" />
 
             <NarrativeHero
-                eyebrow="Section 01 · Teams"
+                eyebrow="Section 01 - Teams"
                 title="The Teams: Understanding the Competition"
-                description="Every game starts with an organization. Before we look at individual players or final scores, we need to understand who is competing—and the structure that frames the contest."
+                description="Every game starts with an organization. Before we look at individual players or final scores, we need to understand who is competing, and the structure that frames the contest."
             />
 
             <div className="mx-auto w-full max-w-7xl space-y-14 px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
@@ -96,15 +210,147 @@ export default function NbaTeams() {
                 </section>
 
                 <section>
-                    <DataPlaceholder
-                        title="Teams data workspace"
-                        description="Team profiles, logos, and conference and division filters will appear here after the verified Teams endpoint is connected through Laravel. No live NBA data is loaded during this foundation phase."
-                        items={[
-                            'Team directory',
-                            'Conference & division filters',
-                            'Team detail workspace',
-                        ]}
-                    />
+                    <div className="max-w-2xl">
+                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
+                            Live team directory
+                        </p>
+                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
+                            The franchises of the NBA
+                        </h2>
+                        <p className="mt-3 leading-7 text-muted-foreground">
+                            Only teams flagged by the provider as NBA franchises
+                            are shown. The list is cached for 24 hours, while
+                            searches, conference filters, and pages are handled
+                            on the server without extra provider requests.
+                        </p>
+                    </div>
+
+                    <div className="mt-8 space-y-5">
+                        <DataStatusBanner
+                            meta={meta}
+                            title="Teams data"
+                            onRefresh={() => visit({ refresh: 1 })}
+                            refreshing={loading}
+                        />
+
+                        <form
+                            onSubmit={submit}
+                            className="grid gap-3 rounded-xl border border-border/70 bg-card/60 p-4 md:grid-cols-[minmax(0,1fr)_170px_170px_auto]"
+                        >
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="team-search">Search</Label>
+                                <Input
+                                    id="team-search"
+                                    value={query}
+                                    onChange={(event) =>
+                                        setQuery(event.target.value)
+                                    }
+                                    placeholder="Name, city, or code"
+                                    maxLength={60}
+                                />
+                            </div>
+
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="team-conference">
+                                    Conference
+                                </Label>
+                                <Select
+                                    value={conference}
+                                    onValueChange={setConference}
+                                >
+                                    <SelectTrigger id="team-conference">
+                                        <SelectValue placeholder="All conferences" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All conferences
+                                        </SelectItem>
+                                        {conferences.map((item) => (
+                                            <SelectItem key={item} value={item}>
+                                                {item}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="team-division">Division</Label>
+                                <Select
+                                    value={division}
+                                    onValueChange={setDivision}
+                                >
+                                    <SelectTrigger id="team-division">
+                                        <SelectValue placeholder="All divisions" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">
+                                            All divisions
+                                        </SelectItem>
+                                        {divisions.map((item) => (
+                                            <SelectItem key={item} value={item}>
+                                                {item}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="flex items-end gap-2">
+                                <Button type="submit" disabled={loading}>
+                                    {loading ? (
+                                        <Spinner />
+                                    ) : (
+                                        <Search className="size-4" />
+                                    )}
+                                    Apply
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={reset}
+                                    disabled={loading}
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            </div>
+                        </form>
+
+                        {teamPage.data.length > 0 ? (
+                            <div
+                                className={cn(
+                                    'grid gap-4 sm:grid-cols-2 lg:grid-cols-3',
+                                    loading && 'opacity-60',
+                                )}
+                            >
+                                {teamPage.data.map((team) => (
+                                    <TeamCard key={team.id} team={team} />
+                                ))}
+                            </div>
+                        ) : (
+                            <DataEmptyState
+                                icon={Building2}
+                                title="No teams to show"
+                                description={
+                                    meta.message ??
+                                    'No NBA teams matched the current filters. Try clearing the search or filters.'
+                                }
+                                action={
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={reset}
+                                    >
+                                        <RotateCcw className="size-4" />
+                                        Clear filters
+                                    </Button>
+                                }
+                            />
+                        )}
+
+                        <Pagination paginator={teamPage} />
+                    </div>
                 </section>
 
                 <SectionPager
