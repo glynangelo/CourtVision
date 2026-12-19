@@ -23,14 +23,14 @@ Verification results:
 Added a service layer under `app/Services/Nba/`:
 
 - `NbaApiClient` — Laravel HTTP client with configurable base URL and timeout, server-side `x-apisports-key` header, and structured classifications for:
-  - missing configuration (`not_configured`)
-  - authentication failures (`unauthorized`)
-  - rate limits (`rate_limited`)
-  - provider plan/date/season restrictions (`unsupported`)
-  - provider server or connection failures (`provider_error`)
-  - malformed/missing response payloads (`invalid_response`)
-  - internal quota exhaustion (`budget_exhausted`)
-  - empty successful responses (`empty`)
+    - missing configuration (`not_configured`)
+    - authentication failures (`unauthorized`)
+    - rate limits (`rate_limited`)
+    - provider plan/date/season restrictions (`unsupported`)
+    - provider server or connection failures (`provider_error`)
+    - malformed/missing response payloads (`invalid_response`)
+    - internal quota exhaustion (`budget_exhausted`)
+    - empty successful responses (`empty`)
 - `NbaQuotaGuard` — internal ~85 requests/day and 10 requests/minute guard backed by the cache store.
 - `NbaCache` — primary TTL cache plus a longer-lived fallback copy so failed refreshes can return the last successful response as stale data.
 - `NbaNormalizer` — defensive normalization of teams, players, and games with missing fields returned as `null` rather than fabricated values.
@@ -66,24 +66,24 @@ Routes preserved:
 Implemented server-side behavior and React pages:
 
 - **Teams (`/teams`)**
-  - Filters provider records to `nbaFranchise === true`
-  - Sorted by name
-  - Server-side search (`q`) across name, nickname, city, and code
-  - Server-side conference and division filters
-  - Server-side pagination, 12 teams per page
-  - Deliberate refresh via `?refresh=1`
+    - Filters provider records to `nbaFranchise === true`
+    - Sorted by name
+    - Server-side search (`q`) across name, nickname, city, and code
+    - Server-side conference and division filters
+    - Server-side pagination, 12 teams per page
+    - Deliberate refresh via `?refresh=1`
 - **Players (`/players`)**
-  - Name search via `q` and provider ID lookup via `id`
-  - Player ID takes precedence when both are supplied
-  - Server-side pagination, 9 players per page
-  - No provider request until a query or ID is submitted
-  - Deliberate refresh via `?refresh=1`
-  - Invalid IDs and invalid input are validated
+    - Name search via `q` and provider ID lookup via `id`
+    - Player ID takes precedence when both are supplied
+    - Server-side pagination, 9 players per page
+    - No provider request until a query or ID is submitted
+    - Deliberate refresh via `?refresh=1`
+    - Invalid IDs and invalid input are validated
 - **Games (`/games`)**
-  - Date-based lookup (`date=YYYY-MM-DD`), defaulting to today
-  - Invalid date formats rejected by validation
-  - Provider plan/date restrictions shown as an honest `unsupported` state with explanatory copy
-  - Deliberate refresh via `?refresh=1`
+    - Date-based lookup (`date=YYYY-MM-DD`), defaulting to today
+    - Invalid date formats rejected by validation
+    - Provider plan/date restrictions shown as an honest `unsupported` state with explanatory copy
+    - Deliberate refresh via `?refresh=1`
 
 Shared frontend additions:
 
@@ -99,39 +99,39 @@ Shared frontend additions:
 Database:
 
 - Migration `database/migrations/2026_12_19_000000_create_analyses_table.php`
-  - `id`
-  - `user_id` foreign key to `users` with cascade delete
-  - `title` (120)
-  - `category` (60)
-  - `body` (text)
-  - timestamps
-  - indexes on `(user_id, created_at)` and `(user_id, category)`
+    - `id`
+    - `user_id` foreign key to `users` with cascade delete
+    - `title` (120)
+    - `category` (60)
+    - `body` (text)
+    - timestamps
+    - indexes on `(user_id, created_at)` and `(user_id, category)`
 - Applied to development database `110_FINAL` in batch 2
 
 Backend:
 
 - `App\Models\Analysis` with `user()` relation and fixed categories:
-  - Game Analysis
-  - Team Analysis
-  - Player Analysis
-  - League Trends
-  - Other
+    - Game Analysis
+    - Team Analysis
+    - Player Analysis
+    - League Trends
+    - Other
 - `User::analyses()` relation added
 - `AnalysisFactory`
 - `AnalysisPolicy` registered in `AppServiceProvider` via `Gate::policy(Analysis::class, AnalysisPolicy::class)`
-  - `view`, `update`, and `delete` require `$user->id === $analysis->user_id`
+    - `view`, `update`, and `delete` require `$user->id === $analysis->user_id`
 - `StoreAnalysisRequest` and `UpdateAnalysisRequest`
-  - Title required, max 120
-  - Category required and in fixed list
-  - Body required, min 20, max 20000
-  - `user_id` is never accepted from request input; store always assigns the authenticated user
+    - Title required, max 120
+    - Category required and in fixed list
+    - Body required, min 20, max 20000
+    - `user_id` is never accepted from request input; store always assigns the authenticated user
 - `AnalysisController` with ownership enforcement through policy authorization on show/edit/update/delete
 - Index only queries the authenticated user's analyses, with:
-  - case-insensitive search across title and body (`q`)
-  - category filter
-  - sorting (`newest`, `oldest`, `title`)
-  - pagination 9 per page with query string preserved
-  - total count and categories-used stats for the authenticated user only
+    - case-insensitive search across title and body (`q`)
+    - category filter
+    - sorting (`newest`, `oldest`, `title`)
+    - pagination 9 per page with query string preserved
+    - total count and categories-used stats for the authenticated user only
 - Flash toasts on create/update/delete using the existing Inertia flash toast pattern
 
 Routes (`auth` + `verified` middleware):
@@ -201,63 +201,63 @@ Notes on measurements:
 ### NBA (`tests/Feature/Nba/`)
 
 - `NbaApiClientTest`
-  - missing key makes no HTTP request
-  - server-side key header sent
-  - empty response classification
-  - 401/403 unauthorized classification
-  - 429 rate limit classification
-  - 5xx provider error classification
-  - invalid JSON and missing response list classification
-  - provider plan/date errors classified as `unsupported`
-  - connection failure classification
-  - daily budget exhaustion and quota snapshot
-  - per-minute guard
+    - missing key makes no HTTP request
+    - server-side key header sent
+    - empty response classification
+    - 401/403 unauthorized classification
+    - 429 rate limit classification
+    - 5xx provider error classification
+    - invalid JSON and missing response list classification
+    - provider plan/date errors classified as `unsupported`
+    - connection failure classification
+    - daily budget exhaustion and quota snapshot
+    - per-minute guard
 - `NbaTeamServiceTest`
-  - NBA franchise filtering and sorting
-  - cache hit avoids second HTTP request
-  - failed refresh returns stale data
-  - failed first request returns unavailable
-  - failed refresh after primary TTL expiry still returns stale data
-  - empty provider response keeps last successful teams
+    - NBA franchise filtering and sorting
+    - cache hit avoids second HTTP request
+    - failed refresh returns stale data
+    - failed first request returns unavailable
+    - failed refresh after primary TTL expiry still returns stale data
+    - empty provider response keeps last successful teams
 - `NbaPlayerServiceTest`
-  - search normalization and cache hit
-  - ID lookup with missing fields handled gracefully
-  - blank search is idle with no HTTP request
-  - empty search result
-  - stale fallback on refresh failure
-  - stale fallback after primary TTL expiry
+    - search normalization and cache hit
+    - ID lookup with missing fields handled gracefully
+    - blank search is idle with no HTTP request
+    - empty search result
+    - stale fallback on refresh failure
+    - stale fallback after primary TTL expiry
 - `NbaGameServiceTest`
-  - current-day 5-minute caching and cache expiry
-  - historical 7-day caching
-  - unsupported date handling
-  - stale fallback after primary TTL expiry
-  - empty game list caching
+    - current-day 5-minute caching and cache expiry
+    - historical 7-day caching
+    - unsupported date handling
+    - stale fallback after primary TTL expiry
+    - empty game list caching
 - `NbaPagesTest`
-  - teams page pagination, search, conference filter, cached metadata, quota usage
-  - players page idle state without provider call
-  - players search pagination and ID lookup
-  - invalid player ID validation
-  - games page rendering, cache hit, deliberate refresh
-  - unsupported dates
-  - invalid date validation
+    - teams page pagination, search, conference filter, cached metadata, quota usage
+    - players page idle state without provider call
+    - players search pagination and ID lookup
+    - invalid player ID validation
+    - games page rendering, cache hit, deliberate refresh
+    - unsupported dates
+    - invalid date validation
 
 ### Analyses (`tests/Feature/Analyses/`)
 
 - `AnalysisAccessTest`
-  - guests redirected from all analysis routes
-  - unverified users redirected to verification notice
-  - owner can view, edit, update, and delete own analysis
-  - another user receives 403 on view/edit/update/delete and record remains unchanged
-  - index only lists authenticated user's analyses
-  - submitted `user_id` is ignored and authenticated user is always the owner
+    - guests redirected from all analysis routes
+    - unverified users redirected to verification notice
+    - owner can view, edit, update, and delete own analysis
+    - another user receives 403 on view/edit/update/delete and record remains unchanged
+    - index only lists authenticated user's analyses
+    - submitted `user_id` is ignored and authenticated user is always the owner
 - `AnalysisCrudTest`
-  - create/edit pages render with categories
-  - create redirects to show page and persists owner
-  - validation for store and update
-  - pagination of 9 per page
-  - search, category filter, and sorting
-  - stats reflect only the user's records
-  - show page renders analysis
+    - create/edit pages render with categories
+    - create redirects to show page and persists owner
+    - validation for store and update
+    - pagination of 9 per page
+    - search, category filter, and sorting
+    - stats reflect only the user's records
+    - show page renders analysis
 
 All existing Phase 0/1 tests for pages, dashboard, Fortify authentication, password reset, email verification, two-factor challenge, profile, and security settings continue to pass.
 
