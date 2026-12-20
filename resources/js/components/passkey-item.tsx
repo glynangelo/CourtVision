@@ -7,37 +7,64 @@ import {
     DialogContent,
     DialogDescription,
     DialogFooter,
+    DialogHeader,
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
 import type { Passkey } from '@/types/auth';
 
 type Props = {
     passkey: Passkey;
-    onDelete: (id: number, onError: () => void) => void;
+    onDelete: (id: number, onError: (message: string) => void) => void;
 };
 
 export default function PasskeyItem({ passkey, onDelete }: Props) {
+    const [open, setOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+
+    const handleOpenChange = (nextOpen: boolean) => {
+        if (isDeleting) {
+            return;
+        }
+
+        setOpen(nextOpen);
+
+        if (!nextOpen) {
+            setDeleteError(null);
+        }
+    };
 
     const handleDelete = () => {
+        if (isDeleting) {
+            return;
+        }
+
+        setDeleteError(null);
         setIsDeleting(true);
-        onDelete(passkey.id, () => setIsDeleting(false));
+        onDelete(passkey.id, (message) => {
+            setDeleteError(message);
+            setIsDeleting(false);
+        });
     };
 
     return (
-        <div className="flex items-center justify-between border-b p-4 last:border-b-0">
-            <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 last:border-b-0">
+            <div className="flex min-w-0 flex-1 items-center gap-4">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
-                    <KeyRound className="h-5 w-5 text-muted-foreground" />
+                    <KeyRound
+                        aria-hidden="true"
+                        className="h-5 w-5 text-muted-foreground"
+                    />
                 </div>
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                        <p className="font-medium tracking-tight">
+                <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <p className="font-medium tracking-tight break-words">
                             {passkey.name}
                         </p>
                         {passkey.authenticator && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border ring-inset">
+                            <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border ring-inset">
                                 {passkey.authenticator}
                             </span>
                         )}
@@ -56,34 +83,67 @@ export default function PasskeyItem({ passkey, onDelete }: Props) {
                 </div>
             </div>
 
-            <Dialog>
+            <Dialog open={open} onOpenChange={handleOpenChange}>
                 <DialogTrigger asChild>
                     <Button
+                        type="button"
                         variant="ghost"
                         size="sm"
                         className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Remove passkey ${passkey.name}`}
                     >
-                        <Trash2 className="h-4 w-4" />
-                        <span className="sr-only">Remove</span>
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                        <span>Remove</span>
                     </Button>
                 </DialogTrigger>
-                <DialogContent>
-                    <DialogTitle>Remove passkey</DialogTitle>
-                    <DialogDescription>
-                        Are you sure you want to remove the "{passkey.name}"
-                        passkey? You will no longer be able to use it to sign
-                        in.
-                    </DialogDescription>
+                <DialogContent
+                    onEscapeKeyDown={(event) => {
+                        if (isDeleting) {
+                            event.preventDefault();
+                        }
+                    }}
+                    onPointerDownOutside={(event) => {
+                        if (isDeleting) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>Remove passkey</DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to remove the &ldquo;
+                            {passkey.name}&rdquo; passkey? You will no longer be
+                            able to use it to sign in.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {deleteError && (
+                        <p
+                            role="alert"
+                            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+                        >
+                            {deleteError}
+                        </p>
+                    )}
+
                     <DialogFooter className="gap-2">
                         <DialogClose asChild>
-                            <Button variant="secondary">Cancel</Button>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                disabled={isDeleting}
+                            >
+                                Cancel
+                            </Button>
                         </DialogClose>
                         <Button
+                            type="button"
                             variant="destructive"
                             onClick={handleDelete}
                             disabled={isDeleting}
                         >
-                            {isDeleting ? 'Removing...' : 'Remove passkey'}
+                            {isDeleting && <Spinner />}
+                            {isDeleting ? 'Removing…' : 'Remove passkey'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

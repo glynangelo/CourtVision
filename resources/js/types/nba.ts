@@ -63,6 +63,47 @@ export type Player = {
     nba_pro: number | null;
 };
 
+export type TeamSeasonStats = {
+    team_id: number;
+    team_name: string | null;
+    season: number;
+    games_played: number | null;
+    wins: number | null;
+    losses: number | null;
+    win_pct: number | null;
+    points_scored: number | null;
+    points_allowed: number | null;
+    rebounds: number | null;
+    assists: number | null;
+    field_goal_pct: number | null;
+    three_point_pct: number | null;
+};
+
+export type PlayerSeasonStats = {
+    player_id: number;
+    player_name: string | null;
+    season: number;
+    team_id: number | null;
+    team_name: string | null;
+    games_played: number;
+    minutes: number | null;
+    ppg: number | null;
+    rpg: number | null;
+    apg: number | null;
+    spg: number | null;
+    bpg: number | null;
+    topg: number | null;
+    fg_pct: number | null;
+    three_point_pct: number | null;
+    ft_pct: number | null;
+};
+
+export type TeamOption = {
+    id: number;
+    name: string;
+    code: string | null;
+};
+
 export type Game = {
     id: number;
     date: string | null;

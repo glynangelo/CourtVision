@@ -181,6 +181,506 @@ final class NbaNormalizer
     }
 
     /**
+     * Parse and aggregate one player's game-by-game statistics rows into season
+     * per-game averages. Shooting percentages come from season totals rather
+     * than an average of each game's percentage.
+     *
+     * @param  array<int, mixed>  $rows
+     * @return array{
+     *     player_id: int,
+     *     player_name: string|null,
+     *     season: int,
+     *     team_id: int|null,
+     *     team_name: string|null,
+     *     games_played: int,
+     *     minutes: float|null,
+     *     ppg: float|null,
+     *     rpg: float|null,
+     *     apg: float|null,
+     *     spg: float|null,
+     *     bpg: float|null,
+     *     topg: float|null,
+     *     fg_pct: float|null,
+     *     three_point_pct: float|null,
+     *     ft_pct: float|null
+     * }|null
+     */
+    public static function playerSeasonStats(array $rows, int $playerId, int $season): ?array
+    {
+        $lines = [];
+        $gameIds = [];
+
+        foreach ($rows as $row) {
+            $line = self::playerGameLine($row);
+
+            if ($line === null || $line['player_id'] === null || $line['player_id'] !== $playerId) {
+                continue;
+            }
+
+            if ($line['game_id'] !== null) {
+                if (isset($gameIds[$line['game_id']])) {
+                    continue;
+                }
+
+                $gameIds[$line['game_id']] = true;
+            }
+
+            $lines[] = $line;
+        }
+
+        if ($lines === []) {
+            return null;
+        }
+
+        $played = array_values(array_filter(
+            $lines,
+            fn (array $line): bool => $line['played'],
+        ));
+
+        $values = [
+            'minutes' => [],
+            'points' => [],
+            'rebounds' => [],
+            'assists' => [],
+            'steals' => [],
+            'blocks' => [],
+            'turnovers' => [],
+        ];
+
+        $fgm = 0;
+        $fga = 0;
+        $fieldGoalTotals = 0;
+        $tpm = 0;
+        $tpa = 0;
+        $threePointTotals = 0;
+        $ftm = 0;
+        $fta = 0;
+        $freeThrowTotals = 0;
+
+        $playerName = null;
+        $teamId = null;
+        $teamName = null;
+
+        foreach ($played as $line) {
+            foreach ($values as $key => $_) {
+                if ($line[$key] !== null) {
+                    $values[$key][] = $line[$key];
+                }
+            }
+
+            if ($line['fgm'] !== null && $line['fga'] !== null) {
+                $fgm += $line['fgm'];
+                $fga += $line['fga'];
+                $fieldGoalTotals++;
+            }
+            if ($line['tpm'] !== null && $line['tpa'] !== null) {
+                $tpm += $line['tpm'];
+                $tpa += $line['tpa'];
+                $threePointTotals++;
+            }
+            if ($line['ftm'] !== null && $line['fta'] !== null) {
+                $ftm += $line['ftm'];
+                $fta += $line['fta'];
+                $freeThrowTotals++;
+            }
+
+            $playerName = $line['player_name'] ?? $playerName;
+            $teamId = $line['team_id'] ?? $teamId;
+            $teamName = $line['team_name'] ?? $teamName;
+        }
+
+        foreach ($lines as $line) {
+            $playerName ??= $line['player_name'];
+            $teamId ??= $line['team_id'];
+            $teamName ??= $line['team_name'];
+        }
+
+        return [
+            'player_id' => $playerId,
+            'player_name' => $playerName,
+            'season' => $season,
+            'team_id' => $teamId,
+            'team_name' => $teamName,
+            'games_played' => count($played),
+            'minutes' => self::average($values['minutes']),
+            'ppg' => self::average($values['points']),
+            'rpg' => self::average($values['rebounds']),
+            'apg' => self::average($values['assists']),
+            'spg' => self::average($values['steals']),
+            'bpg' => self::average($values['blocks']),
+            'topg' => self::average($values['turnovers']),
+            'fg_pct' => self::shootingPercentage($fgm, $fga, $fieldGoalTotals),
+            'three_point_pct' => self::shootingPercentage($tpm, $tpa, $threePointTotals),
+            'ft_pct' => self::shootingPercentage($ftm, $fta, $freeThrowTotals),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     player_id: int|null,
+     *     player_name: string|null,
+     *     team_id: int|null,
+     *     team_name: string|null,
+     *     game_id: int|null,
+     *     minutes: float|null,
+     *     points: int|null,
+     *     rebounds: int|null,
+     *     assists: int|null,
+     *     steals: int|null,
+     *     blocks: int|null,
+     *     turnovers: int|null,
+     *     fgm: int|null,
+     *     fga: int|null,
+     *     tpm: int|null,
+     *     tpa: int|null,
+     *     ftm: int|null,
+     *     fta: int|null,
+     *     played: bool
+     * }|null
+     */
+    public static function playerGameLine(mixed $item): ?array
+    {
+        if (! is_array($item)) {
+            return null;
+        }
+
+        $statKeys = [
+            'min', 'points', 'totReb', 'assists', 'steals', 'blocks', 'turnovers',
+            'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'offReb', 'defReb',
+        ];
+        $recognized = false;
+
+        foreach ($statKeys as $key) {
+            if (array_key_exists($key, $item)) {
+                $recognized = true;
+                break;
+            }
+        }
+
+        if (! $recognized) {
+            return null;
+        }
+
+        $rawPlayer = $item['player'] ?? null;
+        $player = is_array($rawPlayer) ? $rawPlayer : [];
+        $playerName = self::string($player['name'] ?? null);
+
+        if ($playerName === null) {
+            $firstName = self::string($player['firstname'] ?? null) ?? '';
+            $lastName = self::string($player['lastname'] ?? null) ?? '';
+            $combined = trim($firstName.' '.$lastName);
+            $playerName = $combined !== '' ? $combined : null;
+        }
+
+        if ($playerName === null && is_string($rawPlayer)) {
+            $playerName = self::string($rawPlayer);
+        }
+
+        $rawTeam = $item['team'] ?? null;
+        $team = is_array($rawTeam) ? $rawTeam : [];
+        $teamName = self::string($team['name'] ?? null)
+            ?? (is_string($rawTeam) ? self::string($rawTeam) : null);
+
+        $rawGame = $item['game'] ?? null;
+        $game = is_array($rawGame) ? $rawGame : [];
+
+        $minutes = self::minutes($item['min'] ?? null);
+        $points = self::integer($item['points'] ?? null);
+        $offReb = self::integer($item['offReb'] ?? null);
+        $defReb = self::integer($item['defReb'] ?? null);
+        $rebounds = self::integer($item['totReb'] ?? null);
+
+        if ($rebounds === null && $offReb !== null && $defReb !== null) {
+            $rebounds = $offReb + $defReb;
+        }
+
+        return [
+            'player_id' => self::integer($player['id'] ?? null),
+            'player_name' => $playerName,
+            'team_id' => self::integer($team['id'] ?? null),
+            'team_name' => $teamName,
+            'game_id' => self::integer($game['id'] ?? null),
+            'minutes' => $minutes,
+            'points' => $points,
+            'rebounds' => $rebounds,
+            'assists' => self::integer($item['assists'] ?? null),
+            'steals' => self::integer($item['steals'] ?? null),
+            'blocks' => self::integer($item['blocks'] ?? null),
+            'turnovers' => self::integer($item['turnovers'] ?? null),
+            'fgm' => self::integer($item['fgm'] ?? null),
+            'fga' => self::integer($item['fga'] ?? null),
+            'tpm' => self::integer($item['tpm'] ?? null),
+            'tpa' => self::integer($item['tpa'] ?? null),
+            'ftm' => self::integer($item['ftm'] ?? null),
+            'fta' => self::integer($item['fta'] ?? null),
+            'played' => $minutes !== null ? $minutes > 0 : $points !== null,
+        ];
+    }
+
+    /**
+     * Normalize the summary row returned by teams/statistics. Wins, losses,
+     * win percentage, and team identity are merged later from standings.
+     *
+     * @return array{
+     *     team_id: int,
+     *     team_name: string|null,
+     *     season: int,
+     *     games_played: int|null,
+     *     wins: int|null,
+     *     losses: int|null,
+     *     win_pct: float|null,
+     *     points_scored: int|null,
+     *     points_allowed: int|null,
+     *     rebounds: int|null,
+     *     assists: int|null,
+     *     field_goal_pct: float|null,
+     *     three_point_pct: float|null
+     * }|null
+     */
+    public static function teamStatistics(mixed $item, int $teamId, int $season): ?array
+    {
+        if (! is_array($item)) {
+            return null;
+        }
+
+        $statKeys = [
+            'games', 'points', 'totReb', 'assists', 'fgp', 'tpp', 'fgm', 'fga',
+            'tpm', 'tpa', 'steals', 'blocks', 'turnovers', 'offReb', 'defReb',
+            'ftm', 'fta', 'ftp', 'plusMinus',
+        ];
+        $recognized = false;
+
+        foreach ($statKeys as $key) {
+            if (array_key_exists($key, $item)) {
+                $recognized = true;
+                break;
+            }
+        }
+
+        if (! $recognized) {
+            return null;
+        }
+
+        $fgm = self::integer($item['fgm'] ?? null);
+        $fga = self::integer($item['fga'] ?? null);
+        $fieldGoalPct = self::decimal($item['fgp'] ?? null);
+
+        if ($fieldGoalPct === null && $fgm !== null && $fga !== null && $fga > 0) {
+            $fieldGoalPct = round(100 * $fgm / $fga, 1);
+        }
+
+        $tpm = self::integer($item['tpm'] ?? null);
+        $tpa = self::integer($item['tpa'] ?? null);
+        $threePointPct = self::decimal($item['tpp'] ?? null);
+
+        if ($threePointPct === null && $tpm !== null && $tpa !== null && $tpa > 0) {
+            $threePointPct = round(100 * $tpm / $tpa, 1);
+        }
+
+        $offReb = self::integer($item['offReb'] ?? null);
+        $defReb = self::integer($item['defReb'] ?? null);
+        $rebounds = self::integer($item['totReb'] ?? null);
+
+        if ($rebounds === null && $offReb !== null && $defReb !== null) {
+            $rebounds = $offReb + $defReb;
+        }
+
+        return [
+            'team_id' => $teamId,
+            'team_name' => null,
+            'season' => $season,
+            'games_played' => self::integer($item['games'] ?? null),
+            'wins' => null,
+            'losses' => null,
+            'win_pct' => null,
+            'points_scored' => self::integer($item['points'] ?? null),
+            'points_allowed' => null,
+            'rebounds' => $rebounds,
+            'assists' => self::integer($item['assists'] ?? null),
+            'field_goal_pct' => $fieldGoalPct,
+            'three_point_pct' => $threePointPct,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     team_id: int,
+     *     team_name: string|null,
+     *     season: int,
+     *     games_played: int|null,
+     *     wins: int|null,
+     *     losses: int|null,
+     *     win_pct: float|null,
+     *     points_scored: int|null,
+     *     points_allowed: int|null,
+     *     rebounds: int|null,
+     *     assists: int|null,
+     *     field_goal_pct: float|null,
+     *     three_point_pct: float|null
+     * }  $stats
+     * @param  array<int, mixed>  $standings
+     * @return array{
+     *     team_id: int,
+     *     team_name: string|null,
+     *     season: int,
+     *     games_played: int|null,
+     *     wins: int|null,
+     *     losses: int|null,
+     *     win_pct: float|null,
+     *     points_scored: int|null,
+     *     points_allowed: int|null,
+     *     rebounds: int|null,
+     *     assists: int|null,
+     *     field_goal_pct: float|null,
+     *     three_point_pct: float|null
+     * }
+     */
+    public static function applyTeamStandings(array $stats, array $standings, int $teamId): array
+    {
+        $row = null;
+
+        foreach ($standings as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $team = is_array($item['team'] ?? null) ? $item['team'] : [];
+
+            if (self::integer($team['id'] ?? null) === $teamId) {
+                $row = $item;
+                break;
+            }
+        }
+
+        if ($row === null) {
+            return $stats;
+        }
+
+        $team = is_array($row['team'] ?? null) ? $row['team'] : [];
+
+        if ($stats['team_name'] === null) {
+            $stats['team_name'] = self::string($team['name'] ?? null);
+        }
+
+        $win = is_array($row['win'] ?? null) ? $row['win'] : [];
+        $loss = is_array($row['loss'] ?? null) ? $row['loss'] : [];
+
+        $stats['wins'] = self::standingTotal($win);
+        $stats['losses'] = self::standingTotal($loss);
+
+        if ($stats['wins'] !== null && $stats['losses'] !== null && ($stats['wins'] + $stats['losses']) > 0) {
+            $stats['win_pct'] = round(100 * $stats['wins'] / ($stats['wins'] + $stats['losses']), 1);
+        } else {
+            $pct = self::decimal($win['percentage'] ?? null);
+
+            if ($pct !== null && ($stats['wins'] !== null || $stats['losses'] !== null)) {
+                $stats['win_pct'] = $pct <= 1.0 ? round($pct * 100, 1) : round($pct, 1);
+            }
+        }
+
+        if ($stats['games_played'] === null && $stats['wins'] !== null && $stats['losses'] !== null) {
+            $stats['games_played'] = $stats['wins'] + $stats['losses'];
+        }
+
+        return $stats;
+    }
+
+    /**
+     * @param  array<mixed>  $group
+     */
+    private static function standingTotal(array $group): ?int
+    {
+        $total = self::integer($group['total'] ?? null);
+        $home = self::integer($group['home'] ?? null);
+        $away = self::integer($group['away'] ?? null);
+
+        if ($home !== null && $away !== null && ($total === null || ($total === 0 && ($home + $away) > 0))) {
+            return $home + $away;
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param  array<int, int|float>  $values
+     */
+    private static function average(array $values): ?float
+    {
+        if ($values === []) {
+            return null;
+        }
+
+        return round(array_sum($values) / count($values), 1);
+    }
+
+    private static function shootingPercentage(int $made, int $attempted, int $totals): ?float
+    {
+        if ($totals === 0 || $attempted <= 0) {
+            return null;
+        }
+
+        return round(100 * $made / $attempted, 1);
+    }
+
+    private static function minutes(mixed $value): ?float
+    {
+        if (is_int($value) || is_float($value)) {
+            $number = (float) $value;
+
+            return is_finite($number) && $number >= 0 ? $number : null;
+        }
+
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $text = trim($value);
+
+        if ($text === '' || $text === '--' || $text === '-') {
+            return null;
+        }
+
+        if (preg_match('/^(\d+):(\d{1,2})$/', $text, $matches) === 1) {
+            $seconds = (int) $matches[2];
+
+            if ($seconds >= 60) {
+                return null;
+            }
+
+            return (float) $matches[1] + $seconds / 60;
+        }
+
+        if (is_numeric($text)) {
+            $number = (float) $text;
+
+            return is_finite($number) && $number >= 0 ? $number : null;
+        }
+
+        return null;
+    }
+
+    private static function decimal(mixed $value): ?float
+    {
+        if (is_int($value) || is_float($value)) {
+            $number = (float) $value;
+
+            return is_finite($number) ? $number : null;
+        }
+
+        if (is_string($value)) {
+            $text = trim($value);
+
+            if ($text !== '' && is_numeric($text)) {
+                $number = (float) $text;
+
+                return is_finite($number) ? $number : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param  array<mixed>  $height
      */
     private static function formatHeight(array $height): ?string

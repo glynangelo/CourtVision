@@ -46,6 +46,7 @@ return [
             'player' => (int) env('NBA_CACHE_TTL_PLAYER', 86400),
             'games_current' => (int) env('NBA_CACHE_TTL_GAMES_CURRENT', 300),
             'games_historical' => (int) env('NBA_CACHE_TTL_GAMES_HISTORICAL', 604800),
+            'statistics' => (int) env('NBA_CACHE_TTL_STATISTICS', 86400),
         ],
     ],
 

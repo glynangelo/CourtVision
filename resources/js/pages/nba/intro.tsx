@@ -1,67 +1,100 @@
 import { Head, Link } from '@inertiajs/react';
 import {
     ArrowRight,
+    BookOpen,
     Building2,
     CalendarDays,
+    Layers,
+    NotebookPen,
     ShieldCheck,
-    Sparkles,
-    Target,
     Users,
 } from 'lucide-react';
 import { InsightCard, NarrativeHero } from '@/components/nba/narrative-ui';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { conclusion, games, players, teams } from '@/routes';
 
-const chapters = [
+const stages = [
     {
         index: '01',
-        title: 'Teams',
-        subtitle: 'Understanding the competition',
-        href: teams(),
-        icon: Building2,
+        title: 'Opening',
+        summary: 'The central question and the route ahead',
+        href: null,
     },
     {
         index: '02',
-        title: 'Players',
-        subtitle: 'The athletes behind the game',
-        href: players(),
-        icon: Users,
+        title: 'Teams',
+        summary: 'Franchise identity and league structure',
+        href: teams(),
     },
     {
         index: '03',
+        title: 'Players',
+        summary: 'Individual profiles inside the team context',
+        href: players(),
+    },
+    {
+        index: '04',
         title: 'Games',
-        subtitle: 'Where performance becomes results',
+        summary: 'Dated matchups, scores, and game status',
+        href: games(),
+    },
+    {
+        index: '05',
+        title: 'Conclusion',
+        summary: 'What the three layers show together',
+        href: conclusion(),
+    },
+];
+
+const roadmap = [
+    {
+        title: 'Teams',
+        href: teams(),
+        icon: Building2,
+        description:
+            'Begin with the organizations: how franchises are identified, where they sit in conference and division structure, and what a team entry can and cannot tell you.',
+    },
+    {
+        title: 'Players',
+        href: players(),
+        icon: Users,
+        description:
+            'Move from organizations to individuals. Player lookup brings together position, team affiliation, physical details, and background, one profile at a time.',
+    },
+    {
+        title: 'Games',
         href: games(),
         icon: CalendarDays,
+        description:
+            'See how teams and players meet on a specific date. The scoreboard shows matchups, game status, venue, and scores when the data provides them.',
+    },
+    {
+        title: 'Conclusion',
+        href: conclusion(),
+        icon: BookOpen,
+        description:
+            'Close the loop with a synthesis of what the three layers show together, where the data stops, and where your own analyses begin.',
     },
 ];
 
 const principles = [
     {
-        title: 'Context first',
+        title: 'Read in layers',
         description:
-            'Numbers only mean something when they are connected to the organizations, athletes, and matchups they describe.',
-        icon: Target,
+            'Each chapter focuses on one layer of the league, then points back to how it connects with the others.',
+        icon: Layers,
     },
     {
-        title: 'Evidence over noise',
+        title: 'Stick to the record',
         description:
-            'CourtVision is designed to present verified data clearly rather than fill space with assumptions or manufactured statistics.',
+            'Entries rely on the fields the league data returns. Missing profile details are marked as not provided, and unavailable dates are explained rather than filled in.',
         icon: ShieldCheck,
     },
     {
-        title: 'A workspace for your conclusions',
+        title: 'Keep your own notes',
         description:
-            'The public narrative explains the league. The protected My Analyses area is reserved for your own saved perspectives.',
-        icon: Sparkles,
+            'The narrative is public and open to read in any order. When you want to record observations of your own, My Analyses gives you a private place to keep them.',
+        icon: NotebookPen,
     },
 ];
 
@@ -71,102 +104,104 @@ export default function NbaIntro() {
             <Head title="Inside the NBA" />
 
             <NarrativeHero
-                eyebrow="Inside the NBA · Foundation preview"
-                title={
-                    <>
-                        Basketball is a story told in{' '}
-                        <span className="text-primary">three layers.</span>
-                    </>
-                }
-                description="CourtVision brings teams, players, and games into one guided narrative—so performance is understood in context, not as an isolated number. Explore how organizations set the stage, athletes shape the action, and games turn preparation into results."
+                eyebrow="Chapter 01 of 05 · Opening"
+                title="What makes a basketball result mean something?"
+                description="Inside the NBA follows one question across five chapters. The guide moves from the franchises that frame the league to the players inside them, then to the dated games where both meet, and closes with what the available data can and cannot show. Each chapter adds context that the next one builds on."
                 aside={
-                    <Card className="border-border/70 bg-card/80 shadow-2xl shadow-black/10 backdrop-blur">
-                        <CardHeader>
-                            <div className="flex items-center justify-between gap-3">
-                                <Badge variant="secondary">Narrative map</Badge>
-                                <span className="font-mono text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
-                                    3 chapters
-                                </span>
-                            </div>
-                            <CardTitle className="mt-3 text-xl tracking-tight">
-                                One league, three perspectives
-                            </CardTitle>
-                            <CardDescription className="leading-6">
-                                Follow the story from organizations to athletes
-                                to results.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-2.5">
-                            {chapters.map((chapter) => (
-                                <Link
-                                    key={chapter.index}
-                                    href={chapter.href}
-                                    prefetch
-                                    className="group flex items-center gap-3 rounded-lg border border-border/70 bg-background/40 p-3 transition-colors hover:border-primary/45 hover:bg-background/70"
-                                >
-                                    <span className="font-mono text-xs text-primary">
-                                        {chapter.index}
-                                    </span>
-                                    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary ring-1 ring-primary/20">
-                                        <chapter.icon className="size-4" />
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block text-sm font-medium">
-                                            {chapter.title}
-                                        </span>
-                                        <span className="block truncate text-xs text-muted-foreground">
-                                            {chapter.subtitle}
-                                        </span>
-                                    </span>
-                                    <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                                </Link>
-                            ))}
-                        </CardContent>
-                    </Card>
+                    <div>
+                        <h2 className="font-display text-xl font-semibold tracking-tight text-balance">
+                            Five chapters, one league
+                        </h2>
+                        <p className="mt-2 text-sm leading-6 text-pretty text-muted-foreground">
+                            Start with the question here, then move through
+                            structure, people, and games before returning to
+                            what they show together.
+                        </p>
+                        <ol className="mt-5 border-t border-border/70">
+                            {stages.map((stage) =>
+                                stage.href ? (
+                                    <li key={stage.index}>
+                                        <Link
+                                            href={stage.href}
+                                            prefetch
+                                            className="group flex min-h-16 items-center gap-4 border-b border-border/70 py-3 transition-colors hover:border-primary/50"
+                                        >
+                                            <span className="text-xs text-muted-foreground tabular-nums">
+                                                {stage.index}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block font-display text-base font-semibold tracking-tight transition-colors group-hover:text-primary">
+                                                    {stage.title}
+                                                </span>
+                                                <span className="block text-xs leading-5 text-muted-foreground">
+                                                    {stage.summary}
+                                                </span>
+                                            </span>
+                                            <ArrowRight
+                                                aria-hidden="true"
+                                                className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                                            />
+                                        </Link>
+                                    </li>
+                                ) : (
+                                    <li key={stage.index}>
+                                        <div className="flex min-h-16 items-center gap-4 border-b border-border/70 py-3">
+                                            <span className="text-xs text-muted-foreground tabular-nums">
+                                                {stage.index}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="flex flex-wrap items-center gap-2 font-display text-base font-semibold tracking-tight">
+                                                    {stage.title}
+                                                    <span className="text-xs font-medium text-muted-foreground">
+                                                        You are here
+                                                    </span>
+                                                </span>
+                                                <span className="block text-xs leading-5 text-muted-foreground">
+                                                    {stage.summary}
+                                                </span>
+                                            </span>
+                                        </div>
+                                    </li>
+                                ),
+                            )}
+                        </ol>
+                    </div>
                 }
             >
                 <Button size="lg" asChild>
                     <Link href={teams()} prefetch>
-                        Start with the Teams
-                        <ArrowRight className="size-4" />
+                        Start with the Teams chapter
+                        <ArrowRight aria-hidden="true" className="size-4" />
                     </Link>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
                     <Link href={conclusion()} prefetch>
-                        See the bigger picture
+                        Read the conclusion
                     </Link>
                 </Button>
             </NarrativeHero>
 
             <section className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
                 <div className="max-w-2xl">
-                    <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                        How the narrative unfolds
-                    </p>
-                    <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                        Three chapters, one connected game
+                    <h2 className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                        What follows this opening
                     </h2>
-                    <p className="mt-4 leading-7 text-muted-foreground">
-                        Each chapter adds a new layer to the same story. Read
-                        them in order, or move directly to the perspective you
-                        want to examine first.
+                    <p className="mt-4 leading-7 text-pretty text-muted-foreground">
+                        This opening sets the question. Teams and Players move
+                        from organizations to individuals, Games puts both on a
+                        calendar, and Conclusion brings the layers back
+                        together. Read in order, or move directly to the chapter
+                        you need.
                     </p>
                 </div>
 
-                <div className="mt-10 grid gap-5 md:grid-cols-3">
-                    {chapters.map((chapter) => (
+                <div className="mt-10 grid gap-x-8 gap-y-8 sm:grid-cols-2">
+                    {roadmap.map((chapter) => (
                         <InsightCard
-                            key={chapter.index}
-                            index={chapter.index}
+                            key={chapter.title}
                             icon={chapter.icon}
                             title={chapter.title}
-                            description={
-                                chapter.index === '01'
-                                    ? 'Begin with the franchises, their identities, and the competitive structure that frames every season.'
-                                    : chapter.index === '02'
-                                      ? 'Move from organizations to the athletes whose skills, roles, and decisions shape each possession.'
-                                      : 'Bring the perspectives together by examining how matchups and results reveal performance over time.'
-                            }
+                            description={chapter.description}
                             href={chapter.href}
                             linkLabel={`Open ${chapter.title}`}
                         />
@@ -177,66 +212,55 @@ export default function NbaIntro() {
             <section className="border-y border-border/60 bg-card/30">
                 <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:px-8 lg:py-20">
                     <div>
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            The CourtVision approach
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                            A clear story behind the data
+                        <h2 className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                            A guide for reading the data, not predicting it
                         </h2>
-                        <p className="mt-4 leading-7 text-muted-foreground">
-                            CourtVision is being built as a narrative analytics
-                            platform: Laravel handles the data and access rules,
-                            while React and Inertia deliver a responsive,
-                            distraction-free reading experience.
+                        <p className="mt-4 leading-7 text-pretty text-muted-foreground">
+                            CourtVision connects what the league data shows
+                            across teams, players, and games. It does not rank
+                            franchises, grade players, or forecast results.
+                            Where information is missing or a date is
+                            unavailable, the interface says so.
                         </p>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid gap-x-8 gap-y-8 sm:grid-cols-3">
                         {principles.map((principle) => (
-                            <Card
-                                key={principle.title}
-                                className="border-border/70 bg-background/50 shadow-none"
-                            >
-                                <CardHeader>
-                                    <span className="flex size-10 items-center justify-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/20">
-                                        <principle.icon className="size-5" />
-                                    </span>
-                                    <CardTitle className="mt-3 text-base">
-                                        {principle.title}
-                                    </CardTitle>
-                                    <CardDescription className="leading-6">
-                                        {principle.description}
-                                    </CardDescription>
-                                </CardHeader>
-                            </Card>
+                            <article key={principle.title}>
+                                <principle.icon
+                                    aria-hidden="true"
+                                    className="size-4 text-muted-foreground"
+                                />
+                                <h3 className="mt-3 font-display text-lg font-semibold tracking-tight text-balance">
+                                    {principle.title}
+                                </h3>
+                                <p className="mt-2 text-sm leading-6 text-pretty text-muted-foreground">
+                                    {principle.description}
+                                </p>
+                            </article>
                         ))}
                     </div>
                 </div>
             </section>
 
             <section className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-                <div className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/15 via-card to-card p-6 sm:p-10 lg:flex lg:items-center lg:justify-between lg:gap-10">
+                <div className="grid gap-8 border-t border-border/60 pt-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
                     <div className="max-w-2xl">
-                        <Badge
-                            variant="outline"
-                            className="border-primary/35 bg-primary/10 text-primary"
-                        >
-                            Conclusion
-                        </Badge>
-                        <h2 className="mt-4 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                            Understanding the bigger picture
+                        <h2 className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                            Begin with the franchises
                         </h2>
-                        <p className="mt-4 leading-7 text-muted-foreground">
-                            Teams create the context, players shape the action,
-                            and games reveal the result. Bring the three
-                            perspectives together to see why no single layer
-                            tells the whole story.
+                        <p className="mt-4 leading-7 text-pretty text-muted-foreground">
+                            Teams is the first full chapter because every roster
+                            and matchup inherits its setting: who is competing,
+                            where they are based, and how the league groups
+                            them. Carry one question forward: what does each new
+                            layer add to the picture?
                         </p>
                     </div>
-                    <Button size="lg" asChild className="mt-7 shrink-0 lg:mt-0">
-                        <Link href={conclusion()} prefetch>
-                            Read the conclusion
-                            <ArrowRight className="size-4" />
+                    <Button size="lg" asChild className="shrink-0">
+                        <Link href={teams()} prefetch>
+                            Open the Teams chapter
+                            <ArrowRight aria-hidden="true" className="size-4" />
                         </Link>
                     </Button>
                 </div>

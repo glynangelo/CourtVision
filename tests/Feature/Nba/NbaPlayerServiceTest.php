@@ -64,7 +64,55 @@ class NbaPlayerServiceTest extends TestCase
         $this->assertSame('113.4 kg', $live->data[0]['weight']);
         $this->assertSame(8, $live->data[0]['team_id']);
         $this->assertSame('cache', $cached->source);
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['search'] ?? null) === 'LeBron';
+        });
         Http::assertSentCount(1);
+    }
+
+    public function test_search_full_name_queries_surname_and_narrows_results(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::response([
+                'errors' => [],
+                'response' => [
+                    ['id' => 265, 'firstname' => 'LeBron', 'lastname' => 'James'],
+                    ['id' => 999, 'firstname' => 'James', 'lastname' => 'Harden'],
+                ],
+            ]),
+        ]);
+
+        $result = app(NbaPlayerService::class)->search('  LeBron   James  ');
+
+        $this->assertSame('ok', $result->status);
+        $this->assertSame('live', $result->source);
+        $this->assertCount(1, $result->data);
+        $this->assertSame('LeBron James', $result->data[0]['name']);
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['search'] ?? null) === 'James';
+        });
+        Http::assertSentCount(1);
+    }
+
+    public function test_search_supports_partial_surname_terms(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::response(['errors' => [], 'response' => $this->playerPayload()]),
+        ]);
+
+        $result = app(NbaPlayerService::class)->search('Jame');
+
+        $this->assertSame('ok', $result->status);
+        $this->assertCount(1, $result->data);
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['search'] ?? null) === 'Jame';
+        });
     }
 
     public function test_find_by_id_handles_missing_fields_gracefully(): void
@@ -85,6 +133,13 @@ class NbaPlayerServiceTest extends TestCase
         $this->assertNull($result->data[0]['height']);
         $this->assertNull($result->data[0]['position']);
         $this->assertNull($result->data[0]['team_id']);
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['id'] ?? null) === '7'
+                && ! array_key_exists('search', $query)
+                && ! array_key_exists('name', $query);
+        });
     }
 
     public function test_blank_search_is_idle_and_makes_no_request(): void
@@ -106,6 +161,38 @@ class NbaPlayerServiceTest extends TestCase
 
         $this->assertTrue($result->status === 'empty');
         $this->assertSame([], $result->data);
+    }
+
+    public function test_failed_search_reports_provider_error(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::response([], 500),
+        ]);
+
+        $result = app(NbaPlayerService::class)->search('LeBron James');
+
+        $this->assertSame('provider_error', $result->status);
+        $this->assertSame('unavailable', $result->source);
+        $this->assertSame([], $result->data);
+        $this->assertNotNull($result->message);
+    }
+
+    public function test_failed_search_refresh_returns_stale_results(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::sequence()
+                ->push(['errors' => [], 'response' => $this->playerPayload()])
+                ->push([], 500),
+        ]);
+
+        $service = app(NbaPlayerService::class);
+
+        $service->search('LeBron James');
+        $stale = $service->search('LeBron James', refresh: true);
+
+        $this->assertSame('stale', $stale->source);
+        $this->assertCount(1, $stale->data);
+        $this->assertTrue($stale->stale);
     }
 
     public function test_failed_lookup_after_primary_ttl_expiry_still_returns_stale_player_data(): void

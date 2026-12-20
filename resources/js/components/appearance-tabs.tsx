@@ -19,27 +19,35 @@ export default function AppearanceToggleTab({
 
     return (
         <div
+            role="group"
+            aria-label="Appearance"
             className={cn(
-                'inline-flex gap-1 rounded-lg bg-neutral-100 p-1 dark:bg-neutral-800',
+                'inline-flex flex-wrap gap-1 rounded-lg border border-border/70 bg-muted p-1',
                 className,
             )}
             {...props}
         >
-            {tabs.map(({ value, icon: Icon, label }) => (
-                <button
-                    key={value}
-                    onClick={() => updateAppearance(value)}
-                    className={cn(
-                        'flex items-center rounded-md px-3.5 py-1.5 transition-colors',
-                        appearance === value
-                            ? 'bg-white shadow-xs dark:bg-neutral-700 dark:text-neutral-100'
-                            : 'text-neutral-500 hover:bg-neutral-200/60 hover:text-black dark:text-neutral-400 dark:hover:bg-neutral-700/60',
-                    )}
-                >
-                    <Icon className="-ml-1 h-4 w-4" />
-                    <span className="ml-1.5 text-sm">{label}</span>
-                </button>
-            ))}
+            {tabs.map(({ value, icon: Icon, label }) => {
+                const active = appearance === value;
+
+                return (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateAppearance(value)}
+                        className={cn(
+                            'inline-flex min-h-11 items-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none md:min-h-9',
+                            active
+                                ? 'bg-card text-foreground shadow-xs'
+                                : 'text-muted-foreground hover:bg-background/70 hover:text-foreground',
+                        )}
+                    >
+                        <Icon aria-hidden="true" className="size-4" />
+                        <span>{label}</span>
+                    </button>
+                );
+            })}
         </div>
     );
 }

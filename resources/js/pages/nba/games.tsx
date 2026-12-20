@@ -1,21 +1,10 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    AlertTriangle,
-    CalendarDays,
-    Clock,
-    Layers,
-    Search,
-    TrendingUp,
-} from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarDays } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { GameCard } from '@/components/nba/data-cards';
 import { DataEmptyState, DataStatusBanner } from '@/components/nba/data-status';
-import {
-    InsightCard,
-    NarrativeHero,
-    SectionPager,
-} from '@/components/nba/narrative-ui';
+import { NarrativeHero, SectionPager } from '@/components/nba/narrative-ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,24 +13,26 @@ import { cn } from '@/lib/utils';
 import { conclusion, games, players } from '@/routes';
 import type { Game, NbaMeta } from '@/types';
 
-const focusAreas = [
+const gameGuide = [
     {
-        icon: CalendarDays,
-        title: 'Matchups & results',
+        title: 'Date and time',
         description:
-            'Games connect two teams and their players in a single event. Date-based listings show who played, when, and how the scoreboard settled.',
+            'The selected date defines the board, and each entry shows its scheduled date and time when the data provides them.',
     },
     {
-        icon: Clock,
-        title: 'Game state & timeline',
+        title: 'Teams',
         description:
-            'Status, periods, and arena details provide the structure around a result. They remind us that a final score is the end of a process, not an isolated event.',
+            'Visiting and home team names frame the matchup. Logos appear when available, and the higher recorded score is marked only when both scores are present.',
     },
     {
-        icon: TrendingUp,
-        title: 'Patterns over time',
+        title: 'Score',
         description:
-            'Historical dates are only shown when the active provider plan allows them. The interface explains plan limits instead of inventing trends.',
+            'Points appear when the league data includes them. Missing scores are left out or shown as a dash, never filled in with a guessed result.',
+    },
+    {
+        title: 'Status and venue',
+        description:
+            'Status text, any short detail or timer, and the venue line describe the state and setting of the game; missing venue details are labeled as not provided.',
     },
 ];
 
@@ -51,16 +42,57 @@ type Props = {
     meta: NbaMeta;
 };
 
+type PendingAction = 'apply' | 'refresh' | 'today' | null;
+
+function formatBoardDate(value: string): string {
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+    if (dateOnly) {
+        const [, year, month, day] = dateOnly;
+        const localDate = new Date(
+            Number(year),
+            Number(month) - 1,
+            Number(day),
+        );
+
+        if (!Number.isNaN(localDate.getTime())) {
+            return localDate.toLocaleDateString(undefined, {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+            });
+        }
+    }
+
+    return value;
+}
+
 export default function NbaGames({ games: gameList, date, meta }: Props) {
     const [selectedDate, setSelectedDate] = useState(date);
-    const [loading, setLoading] = useState(false);
+    const [pending, setPending] = useState<PendingAction>(null);
+    const loading = pending !== null;
+    const todayDate = new Date().toISOString().slice(0, 10);
+    const hasPendingChanges = selectedDate !== date;
 
     useEffect(() => {
         setSelectedDate(date);
     }, [date]);
 
-    const visit = (nextDate: string, refresh = false) => {
-        const params: Record<string, string | number> = { date: nextDate };
+    const visit = (
+        nextDate: string,
+        action: Exclude<PendingAction, null>,
+        refresh = false,
+    ) => {
+        if (pending !== null) {
+            return;
+        }
+
+        const params: Record<string, string | number> = {};
+
+        if (nextDate !== '') {
+            params.date = nextDate;
+        }
 
         if (refresh) {
             params.refresh = 1;
@@ -70,210 +102,295 @@ export default function NbaGames({ games: gameList, date, meta }: Props) {
             preserveState: true,
             preserveScroll: true,
             only: ['games', 'date', 'meta'],
-            onStart: () => setLoading(true),
-            onFinish: () => setLoading(false),
+            onStart: () => setPending(action),
+            onFinish: () => setPending(null),
         });
     };
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
-        if (selectedDate !== '') {
-            visit(selectedDate);
+        if (loading || selectedDate === '' || !hasPendingChanges) {
+            return;
         }
+
+        visit(selectedDate, 'apply');
     };
 
     const today = () => {
-        const value = new Date().toISOString().slice(0, 10);
-        setSelectedDate(value);
-        visit(value);
+        if (loading) {
+            return;
+        }
+
+        setSelectedDate(todayDate);
+
+        if (todayDate !== date) {
+            visit(todayDate, 'today');
+        }
     };
+
+    const refreshCommitted = () => {
+        if (loading) {
+            return;
+        }
+
+        visit(date, 'refresh', true);
+    };
+
+    const loadDisabled = loading || selectedDate === '' || !hasPendingChanges;
+    const todayDisabled =
+        loading || (selectedDate === todayDate && todayDate === date);
+    const showingAnnouncement =
+        gameList.length === 0
+            ? `No games for ${date}`
+            : `Showing ${gameList.length} ${
+                  gameList.length === 1 ? 'game' : 'games'
+              } for ${date}`;
+    const statusAnnouncement =
+        pending === 'apply' || pending === 'today'
+            ? 'Loading games'
+            : showingAnnouncement;
 
     return (
         <>
-            <Head title="The Games: Where Performance Becomes Results" />
+            <Head title="The games: where performance meets the scoreboard" />
 
             <NarrativeHero
-                eyebrow="Section 03 - Games"
-                title="The Games: Where Performance Becomes Results"
-                description="Teams provide structure and players provide execution, but the game is where both are tested. Every matchup turns preparation, roles, and decisions into a result that can be examined."
+                eyebrow="Chapter 04 of 05 · Games"
+                title="The games: where performance meets the scoreboard"
+                description="Teams provide the structure and players provide the profiles; a game is where both meet on the calendar. Choose a date to see the matchups, the score when points are available, and the status recorded for each game. These dated entries are the last layer before the conclusion brings the narrative together."
             />
 
             <div className="mx-auto w-full max-w-7xl space-y-14 px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-                <section className="grid gap-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-start">
-                    <div>
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            Where the story meets the scoreboard
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
-                            The game as the meeting point
-                        </h2>
-                    </div>
-                    <div className="space-y-4 leading-7 text-muted-foreground">
-                        <p>
-                            A single game connects everything that comes before
-                            it: the identity and structure of two teams, the
-                            roles of the players on the floor, and the decisions
-                            made possession by possession.
-                        </p>
-                        <p>
-                            CourtVision presents game data with the same
-                            discipline as the earlier chapters. Availability
-                            follows the verified API plan, so the interface is
-                            clear about what is live, what is cached, and what
-                            the current plan cannot access.
-                        </p>
-                        <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                            <Layers className="size-4 text-primary" />
-                            <span>
-                                Next, bring teams, players, and games together
-                                in the conclusion.
-                            </span>
-                        </div>
-                    </div>
-                </section>
-
-                <section>
+                <section aria-labelledby="games-board-heading">
                     <div className="max-w-2xl">
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            What this chapter will examine
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
-                            Three ways to read a game
-                        </h2>
-                    </div>
-
-                    <div className="mt-8 grid gap-5 md:grid-cols-3">
-                        {focusAreas.map((area) => (
-                            <InsightCard
-                                key={area.title}
-                                icon={area.icon}
-                                title={area.title}
-                                description={area.description}
-                            />
-                        ))}
-                    </div>
-                </section>
-
-                <section>
-                    <div className="max-w-2xl">
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            Scoreboard by date
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
+                        <h2
+                            id="games-board-heading"
+                            className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+                        >
                             Games, scores, and status
                         </h2>
-                        <p className="mt-3 leading-7 text-muted-foreground">
-                            Games are requested only for the date you choose.
-                            Today&apos;s slate is cached for 5 minutes; past
-                            dates are cached for 7 days when the provider plan
-                            permits access. Historical dates outside the plan
-                            window are reported clearly.
+                        <p className="mt-3 leading-7 text-pretty text-muted-foreground">
+                            Choose a date to load the games listed for that day.
+                            Each entry shows the matchup, the recorded status,
+                            the venue when provided, and scores only when the
+                            data includes them.
                         </p>
                     </div>
 
                     <div className="mt-8 space-y-5">
-                        <DataStatusBanner
-                            meta={meta}
-                            title="Games data"
-                            onRefresh={() => visit(selectedDate, true)}
-                            refreshing={loading}
-                        />
-
                         <form
                             onSubmit={submit}
-                            className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/60 p-4 sm:flex-row sm:items-end"
+                            aria-label="Load games by date"
+                            className="border-y border-border/70 bg-card/40 px-4 py-4 sm:px-5"
                         >
-                            <div className="grid flex-1 gap-1.5">
-                                <Label htmlFor="game-date">Game date</Label>
-                                <Input
-                                    id="game-date"
-                                    type="date"
-                                    value={selectedDate}
-                                    onChange={(event) =>
-                                        setSelectedDate(event.target.value)
-                                    }
-                                    required
-                                />
-                            </div>
+                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                <div className="grid min-w-0 gap-1.5">
+                                    <Label htmlFor="game-date">Game date</Label>
+                                    <Input
+                                        id="game-date"
+                                        type="date"
+                                        value={selectedDate}
+                                        onChange={(event) =>
+                                            setSelectedDate(event.target.value)
+                                        }
+                                        required
+                                        disabled={loading}
+                                        className="h-11 w-full min-w-0 text-base sm:h-10 sm:text-sm"
+                                    />
+                                </div>
 
-                            <div className="flex flex-wrap items-end gap-2">
-                                <Button type="submit" disabled={loading}>
-                                    {loading ? (
-                                        <Spinner />
-                                    ) : (
-                                        <Search className="size-4" />
-                                    )}
-                                    Load games
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={today}
-                                    disabled={loading}
-                                >
-                                    <CalendarDays className="size-4" />
-                                    Today
-                                </Button>
+                                <div className="flex flex-wrap items-end gap-2">
+                                    <Button
+                                        type="submit"
+                                        disabled={loadDisabled}
+                                        aria-label="Load games for selected date"
+                                        className="h-11 sm:h-10"
+                                    >
+                                        {pending === 'apply' ? (
+                                            <Spinner />
+                                        ) : (
+                                            <CalendarDays
+                                                aria-hidden="true"
+                                                className="size-4"
+                                            />
+                                        )}
+                                        Load games
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={today}
+                                        disabled={todayDisabled}
+                                        className="h-11 sm:h-10"
+                                    >
+                                        {pending === 'today' ? (
+                                            <Spinner />
+                                        ) : (
+                                            <CalendarClock
+                                                aria-hidden="true"
+                                                className="size-4"
+                                            />
+                                        )}
+                                        Today
+                                    </Button>
+                                </div>
                             </div>
                         </form>
 
                         {meta.status === 'unsupported' && (
-                            <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-6 text-amber-800 dark:text-amber-200">
-                                <AlertTriangle className="mt-1 size-4 shrink-0" />
+                            <div
+                                role="note"
+                                className="flex items-start gap-3 border-y border-amber-500/40 bg-amber-500/10 px-4 py-4 text-sm leading-6 text-amber-900 sm:px-5 dark:text-amber-100"
+                            >
+                                <AlertTriangle
+                                    aria-hidden="true"
+                                    className="mt-1 size-4 shrink-0"
+                                />
                                 <div>
                                     <p className="font-medium">
-                                        This date is outside the accessible
-                                        window for the current plan.
+                                        This date is outside the range currently
+                                        available.
                                     </p>
                                     <p className="mt-1">
-                                        The provider rejected this historical
-                                        date. Choose a recent date that falls
-                                        within the free plan&apos;s allowed
-                                        range.
+                                        Try a more recent date. Older game
+                                        results may not be accessible.
                                     </p>
                                 </div>
                             </div>
                         )}
 
-                        {gameList.length > 0 ? (
-                            <div
-                                className={cn(
-                                    'grid gap-4 md:grid-cols-2',
-                                    loading && 'opacity-60',
-                                )}
-                            >
-                                {gameList.map((game) => (
-                                    <GameCard key={game.id} game={game} />
-                                ))}
+                        <DataStatusBanner
+                            meta={meta}
+                            title="Games by date"
+                            onRefresh={refreshCommitted}
+                            refreshing={pending === 'refresh'}
+                            busy={loading}
+                        />
+
+                        <p role="status" aria-live="polite" className="sr-only">
+                            {statusAnnouncement}
+                        </p>
+
+                        <div
+                            aria-busy={loading}
+                            className={cn(
+                                'space-y-5 transition-opacity',
+                                loading && 'opacity-60',
+                            )}
+                        >
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border/70 pb-3">
+                                <h3 className="font-display text-xl font-semibold tracking-tight text-balance">
+                                    {formatBoardDate(date)}
+                                </h3>
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                    {gameList.length}{' '}
+                                    {gameList.length === 1 ? 'game' : 'games'}
+                                </span>
                             </div>
-                        ) : (
-                            <DataEmptyState
-                                icon={CalendarDays}
-                                title={
-                                    meta.status === 'unsupported'
-                                        ? 'This date is unavailable'
-                                        : 'No games for this date'
-                                }
-                                description={
-                                    meta.message ??
-                                    'The provider returned no games for the selected date. Try another date.'
-                                }
-                            />
-                        )}
+
+                            {gameList.length > 0 ? (
+                                <div className="grid gap-x-6 gap-y-6 md:grid-cols-2">
+                                    {gameList.map((game) => (
+                                        <GameCard key={game.id} game={game} />
+                                    ))}
+                                </div>
+                            ) : (
+                                <DataEmptyState
+                                    icon={CalendarDays}
+                                    title={
+                                        meta.status === 'unsupported'
+                                            ? 'This date is unavailable'
+                                            : 'No games for this date'
+                                    }
+                                    description={
+                                        meta.status === 'ok' ||
+                                        meta.status === 'empty'
+                                            ? 'There are no games listed for the selected date. Try another date.'
+                                            : (meta.message ??
+                                              'No game data is available for this date. Try another date or refresh.')
+                                    }
+                                />
+                            )}
+                        </div>
+                    </div>
+                </section>
+
+                <section
+                    aria-labelledby="games-context-heading"
+                    className="border-t border-border/60 pt-8"
+                >
+                    <div className="grid gap-10 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start lg:gap-16">
+                        <div>
+                            <h2
+                                id="games-context-heading"
+                                className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+                            >
+                                A game puts teams and players on the same date
+                            </h2>
+                            <p className="mt-6 text-sm leading-6 text-pretty text-foreground">
+                                A dated game entry is a snapshot of one matchup:
+                                teams, score when recorded, status, and venue.
+                                It is evidence to read alongside team and player
+                                context, not a forecast.
+                            </p>
+                        </div>
+                        <div className="space-y-4 leading-7 text-pretty text-muted-foreground">
+                            <p>
+                                The Teams chapter established who competes and
+                                how franchises are grouped; the Players chapter
+                                turned to the individuals inside those
+                                organizations. A game brings both together on a
+                                specific date, where the matchup, the score when
+                                available, and the game status record what
+                                happened or what is scheduled.
+                            </p>
+                            <p>
+                                The scoreboard is organized around the date you
+                                choose because game data is tied to a day. Dates
+                                do not always return the same level of detail: a
+                                score may be missing, a venue may be blank, or
+                                an older date may be unavailable. The card keeps
+                                missing scores and venue or date details visible
+                                instead of filling them in.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-10">
+                        <h2 className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                            What each game entry records
+                        </h2>
+
+                        <ul className="mt-8 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+                            {gameGuide.map((item) => (
+                                <li key={item.title}>
+                                    <h3 className="font-display text-xl font-semibold tracking-tight text-balance">
+                                        {item.title}
+                                    </h3>
+                                    <p className="mt-2 text-sm leading-6 text-pretty text-muted-foreground">
+                                        {item.description}
+                                    </p>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 </section>
 
                 <SectionPager
                     previous={{
-                        label: 'Previous section',
-                        title: 'The Players: The Athletes Behind the Game',
+                        label: 'Previous chapter · Players',
+                        title: 'The players: the athletes behind the game',
                         href: players(),
+                        context:
+                            'Return to the player lookup and individual profiles.',
                     }}
                     next={{
-                        label: 'Next section',
-                        title: 'Understanding the Bigger Picture',
+                        label: 'Next chapter · Conclusion',
+                        title: 'Understanding the bigger picture',
                         href: conclusion(),
+                        context:
+                            'See what the three layers can and cannot show together.',
                     }}
                 />
             </div>

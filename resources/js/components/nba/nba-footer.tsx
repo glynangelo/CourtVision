@@ -1,6 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
-import { Badge } from '@/components/ui/badge';
 import {
     analyses,
     conclusion,
@@ -14,7 +13,7 @@ import {
 } from '@/routes';
 
 const exploreLinks = [
-    { title: 'Overview', href: home() },
+    { title: 'Opening', href: home() },
     { title: 'Teams', href: teams() },
     { title: 'Players', href: players() },
     { title: 'Games', href: games() },
@@ -30,9 +29,9 @@ export default function NbaFooter() {
                 <div className="max-w-md">
                     <Link
                         href={home()}
-                        className="inline-flex items-center gap-2.5"
+                        className="inline-flex min-h-11 items-center gap-2.5"
                     >
-                        <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                        <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
                             <AppLogoIcon className="size-5" />
                         </span>
                         <span className="text-lg font-semibold tracking-tight">
@@ -40,48 +39,48 @@ export default function NbaFooter() {
                         </span>
                     </Link>
                     <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                        A narrative NBA analytics platform that connects teams,
-                        players, and games through data delivered by Laravel and
-                        presented with React and Inertia.
+                        A guided NBA analytics platform connecting teams,
+                        players, and games through clear data and context.
                     </p>
-                    <Badge
-                        variant="outline"
-                        className="mt-5 border-primary/30 bg-primary/10 text-primary"
-                    >
-                        Foundation preview · live data pending
-                    </Badge>
                 </div>
 
-                <div>
-                    <h2 className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
+                <nav aria-labelledby="footer-narrative-heading">
+                    <h2
+                        id="footer-narrative-heading"
+                        className="font-display text-base font-semibold tracking-tight text-foreground"
+                    >
                         The narrative
                     </h2>
-                    <ul className="mt-4 space-y-2.5">
+                    <ul className="mt-3 space-y-1">
                         {exploreLinks.map((item) => (
                             <li key={item.title}>
                                 <Link
                                     href={item.href}
                                     prefetch
-                                    className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                                    className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-primary sm:min-h-9"
                                 >
                                     {item.title}
                                 </Link>
                             </li>
                         ))}
                     </ul>
-                </div>
+                </nav>
 
-                <div>
-                    <h2 className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-                        Your workspace
+                <nav aria-labelledby="footer-workspace-heading">
+                    <h2
+                        id="footer-workspace-heading"
+                        className="font-display text-base font-semibold tracking-tight text-foreground"
+                    >
+                        {auth.user ? 'Your workspace' : 'Get started'}
                     </h2>
-                    <ul className="mt-4 space-y-2.5">
+                    <ul className="mt-3 space-y-1">
                         {auth.user ? (
                             <>
                                 <li>
                                     <Link
                                         href={dashboard()}
-                                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                                        prefetch
+                                        className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-primary sm:min-h-9"
                                     >
                                         Dashboard
                                     </Link>
@@ -89,7 +88,8 @@ export default function NbaFooter() {
                                 <li>
                                     <Link
                                         href={analyses()}
-                                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                                        prefetch
+                                        className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-primary sm:min-h-9"
                                     >
                                         My Analyses
                                     </Link>
@@ -100,7 +100,7 @@ export default function NbaFooter() {
                                 <li>
                                     <Link
                                         href={login()}
-                                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                                        className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-primary sm:min-h-9"
                                     >
                                         Log in
                                     </Link>
@@ -109,35 +109,27 @@ export default function NbaFooter() {
                                 <li>
                                     <Link
                                         href={register()}
-                                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                                        className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-primary sm:min-h-9"
                                     >
-                                        Create an account
+                                        Create account
                                     </Link>
                                 </li>
                                 {/* @end-chisel-registration */}
-                                <li>
-                                    <Link
-                                        href={analyses()}
-                                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
-                                    >
-                                        My Analyses
-                                    </Link>
-                                </li>
                             </>
                         )}
                     </ul>
-                </div>
+                </nav>
             </div>
 
             <div className="border-t border-border/60">
-                <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+                <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
                     <p>
-                        © {new Date().getFullYear()} {name}. NBA Analytics &
-                        Insights.
+                        © {new Date().getFullYear()} {name}. NBA analytics and
+                        context for curious fans.
                     </p>
                     <p>
-                        Public narrative pages are open to everyone. Personal
-                        analyses require an account.
+                        The narrative is free to explore. Your saved analyses
+                        stay private to your account.
                     </p>
                 </div>
             </div>

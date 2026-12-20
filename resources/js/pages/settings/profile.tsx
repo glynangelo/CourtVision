@@ -9,6 +9,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { edit } from '@/routes/profile';
 import type { Auth } from '@/types';
 /* @chisel-email-verification */
@@ -36,9 +37,7 @@ export default function Profile(
         <>
             <Head title="Profile settings" />
 
-            <h1 className="sr-only">Profile settings</h1>
-
-            <div className="space-y-6">
+            <div className="space-y-6 rounded-xl border border-border/70 bg-card p-5 shadow-sm sm:p-6 sm:pl-6">
                 <Heading
                     variant="small"
                     title="Profile"
@@ -59,16 +58,22 @@ export default function Profile(
 
                                 <Input
                                     id="name"
-                                    className="mt-1 block w-full"
+                                    className="block w-full"
                                     defaultValue={auth.user.name}
                                     name="name"
                                     required
                                     autoComplete="name"
                                     placeholder="Full name"
+                                    aria-invalid={
+                                        errors.name ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.name ? 'name-error' : undefined
+                                    }
                                 />
 
                                 <InputError
-                                    className="mt-2"
+                                    id="name-error"
                                     message={errors.name}
                                 />
                             </div>
@@ -79,16 +84,22 @@ export default function Profile(
                                 <Input
                                     id="email"
                                     type="email"
-                                    className="mt-1 block w-full"
+                                    className="block w-full"
                                     defaultValue={auth.user.email}
                                     name="email"
                                     required
                                     autoComplete="username"
                                     placeholder="Email address"
+                                    aria-invalid={
+                                        errors.email ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.email ? 'email-error' : undefined
+                                    }
                                 />
 
                                 <InputError
-                                    className="mt-2"
+                                    id="email-error"
                                     message={errors.email}
                                 />
                             </div>
@@ -102,7 +113,7 @@ export default function Profile(
                                             <Link
                                                 href={send()}
                                                 as="button"
-                                                className="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
+                                                className="rounded-sm text-foreground underline decoration-border underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
                                             >
                                                 Click here to re-send the
                                                 verification email.
@@ -111,7 +122,10 @@ export default function Profile(
 
                                         {status ===
                                             'verification-link-sent' && (
-                                            <div className="mt-2 text-sm font-medium text-green-600">
+                                            <div
+                                                role="status"
+                                                className="mt-2 text-sm font-medium text-success"
+                                            >
                                                 A new verification link has been
                                                 sent to your email address.
                                             </div>
@@ -125,7 +139,8 @@ export default function Profile(
                                     disabled={processing}
                                     data-test="update-profile-button"
                                 >
-                                    Save
+                                    {processing && <Spinner />}
+                                    {processing ? 'Saving…' : 'Save changes'}
                                 </Button>
                             </div>
                         </>

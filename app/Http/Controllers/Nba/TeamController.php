@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Nba;
 
+use App\Services\Nba\NbaDataResult;
+use App\Services\Nba\NbaSeason;
 use App\Services\Nba\NbaTeamService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -16,15 +18,38 @@ class TeamController extends NbaController
             'q' => ['nullable', 'string', 'max:60'],
             'conference' => ['nullable', 'string', 'max:30'],
             'division' => ['nullable', 'string', 'max:30'],
+            'team' => ['nullable', 'integer', 'min:1'],
+            'season' => ['nullable', 'integer', 'min:'.NbaSeason::FIRST, 'max:'.NbaSeason::current()],
             'page' => ['nullable', 'integer', 'min:1'],
             'refresh' => ['nullable', 'boolean'],
+            'stats_refresh' => ['nullable', 'boolean'],
         ]);
 
-        $result = $teams->all($request->boolean('refresh'));
+        $refresh = $request->boolean('refresh');
+        $result = $teams->all($refresh);
         $all = collect($result->data);
+
+        $teamId = isset($filters['team']) ? (int) $filters['team'] : null;
+        $season = isset($filters['season']) ? (int) $filters['season'] : NbaSeason::current();
+        $statsResult = $teamId !== null
+            ? $teams->seasonStats($teamId, $season, $request->boolean('stats_refresh'))
+            : null;
+        $statsMeta = $this->meta($statsResult ?? new NbaDataResult(
+            source: 'none',
+            status: 'idle',
+            message: 'Choose a team and season to load team statistics.',
+        ));
 
         $conferences = $all->pluck('conference')->filter()->unique()->sort()->values()->all();
         $divisions = $all->pluck('division')->filter()->unique()->sort()->values()->all();
+        $teamOptions = $all
+            ->map(fn (array $team): array => [
+                'id' => (int) $team['id'],
+                'name' => (string) $team['name'],
+                'code' => is_string($team['code'] ?? null) ? $team['code'] : null,
+            ])
+            ->values()
+            ->all();
 
         $query = is_string($filters['q'] ?? null) ? mb_strtolower(trim($filters['q'])) : '';
         $conference = is_string($filters['conference'] ?? null) ? $filters['conference'] : null;
@@ -64,8 +89,14 @@ class TeamController extends NbaController
                 'q' => $query,
                 'conference' => $conference,
                 'division' => $division,
-                'refresh' => $request->boolean('refresh'),
+                'team' => $teamId,
+                'season' => $season,
+                'refresh' => $refresh,
             ],
+            'seasons' => NbaSeason::options(),
+            'teamOptions' => $teamOptions,
+            'teamStats' => $statsResult?->data[0] ?? null,
+            'statsMeta' => $statsMeta,
             'conferences' => $conferences,
             'divisions' => $divisions,
             'meta' => $this->meta($result),

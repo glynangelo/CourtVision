@@ -4,6 +4,7 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 
 type Props = {
     onSuccess: () => void;
@@ -52,6 +53,10 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
     };
 
     const handleCancel = () => {
+        if (isLoading) {
+            return;
+        }
+
         setShowForm(false);
         setName('');
     };
@@ -66,7 +71,11 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
 
     if (!showForm) {
         return (
-            <Button variant="outline" onClick={() => setShowForm(true)}>
+            <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowForm(true)}
+            >
                 Add passkey
             </Button>
         );
@@ -84,22 +93,39 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., MacBook Pro, iPhone"
-                    className="mt-1 block w-full border-foreground/20"
+                    placeholder="e.g. MacBook Pro, iPhone"
+                    className="block w-full border-foreground/20"
+                    autoComplete="off"
+                    disabled={isLoading}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={
+                        error
+                            ? 'passkey-name-help passkey-name-error'
+                            : 'passkey-name-help'
+                    }
                     autoFocus
                 />
-                <p className="text-xs text-muted-foreground">
+                <p
+                    id="passkey-name-help"
+                    className="text-xs text-muted-foreground"
+                >
                     A name helps you identify this passkey later.
                 </p>
             </div>
 
-            {error && <InputError message={error} />}
+            {error && <InputError id="passkey-name-error" message={error} />}
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={isLoading || !name.trim()}>
-                    {isLoading ? 'Registering...' : 'Register passkey'}
+                    {isLoading && <Spinner />}
+                    {isLoading ? 'Registering…' : 'Register passkey'}
                 </Button>
-                <Button type="button" variant="ghost" onClick={handleCancel}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleCancel}
+                    disabled={isLoading}
+                >
                     Cancel
                 </Button>
             </div>

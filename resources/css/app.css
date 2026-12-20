@@ -51,6 +51,8 @@
 
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
 
     --color-border: var(--border);
     --color-input: var(--input);
@@ -73,6 +75,7 @@
 }
 
 :root {
+    color-scheme: light;
     --background: #f4f6fa;
     --foreground: #0b1220;
     --card: #ffffff;
@@ -87,11 +90,13 @@
     --muted-foreground: #5b687c;
     --accent: #fde7d6;
     --accent-foreground: #7c2d12;
-    --destructive: #dc2626;
+    --destructive: #b91c1c;
     --destructive-foreground: #ffffff;
+    --success: #166534;
+    --success-foreground: #ffffff;
     --border: #d8e0eb;
-    --input: #d8e0eb;
-    --ring: #ea580c;
+    --input: #74849a;
+    --ring: #c2410c;
     --chart-1: #ea580c;
     --chart-2: #0284c7;
     --chart-3: #16a34a;
@@ -109,6 +114,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: #0b1220;
     --foreground: #f5f7fa;
     --card: #111b2e;
@@ -123,10 +129,12 @@
     --muted-foreground: #9ba9be;
     --accent: #223451;
     --accent-foreground: #fff7ed;
-    --destructive: #ef4444;
-    --destructive-foreground: #fef2f2;
+    --destructive: #f87171;
+    --destructive-foreground: #0b1220;
+    --success: #4ade80;
+    --success-foreground: #052e16;
     --border: #26364f;
-    --input: #26364f;
+    --input: #546b8c;
     --ring: #f97316;
     --chart-1: #f97316;
     --chart-2: #38bdf8;
@@ -145,11 +153,26 @@
 
 @layer base {
     * {
-        @apply border-border outline-ring/50;
+        @apply border-border outline-ring;
     }
 
-    html {
-        scroll-behavior: smooth;
+    :where(
+        a,
+        button,
+        input,
+        select,
+        textarea,
+        summary,
+        [tabindex]:not([tabindex='-1'])
+    ):focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        html {
+            scroll-behavior: smooth;
+        }
     }
 
     body {
@@ -160,5 +183,16 @@
     ::selection {
         background-color: var(--primary);
         color: var(--primary-foreground);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            scroll-behavior: auto !important;
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
     }
 }

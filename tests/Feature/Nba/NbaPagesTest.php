@@ -159,6 +159,12 @@ class NbaPagesTest extends TestCase
             ->where('filters.q', 'Player')
         );
 
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['search'] ?? null) === 'Player';
+        });
+
         $secondPage = $this->get(route('players', ['q' => 'Player', 'page' => 2]));
 
         $secondPage->assertInertia(fn (Assert $page) => $page
@@ -186,7 +192,109 @@ class NbaPagesTest extends TestCase
             ->where('hasQuery', true)
         );
 
-        Http::assertSent(fn ($request): bool => str_contains($request->url(), 'id=265'));
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['id'] ?? null) === '265' && ! array_key_exists('search', $query);
+        });
+    }
+
+    public function test_players_page_full_name_search_queries_provider_by_surname_and_filters(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::response([
+                'errors' => [],
+                'response' => [
+                    ['id' => 265, 'firstname' => 'LeBron', 'lastname' => 'James', 'teamId' => 8],
+                    ['id' => 999, 'firstname' => 'James', 'lastname' => 'Harden', 'teamId' => 9],
+                ],
+            ]),
+        ]);
+
+        $response = $this->get(route('players', ['q' => 'LeBron James']));
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('nba/players')
+            ->has('players.data', 1)
+            ->where('players.total', 1)
+            ->where('players.data.0.id', 265)
+            ->where('players.data.0.name', 'LeBron James')
+            ->where('filters.q', 'LeBron James')
+            ->where('hasQuery', true)
+            ->where('meta.source', 'live')
+            ->where('meta.status', 'ok')
+        );
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['search'] ?? null) === 'James'
+                && ! str_contains($request->url(), 'LeBron');
+        });
+    }
+
+    public function test_players_page_supports_partial_name_search(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::response(['errors' => [], 'response' => $this->playerPayload()]),
+        ]);
+
+        $response = $this->get(route('players', ['q' => 'Jame']));
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('nba/players')
+            ->has('players.data', 1)
+            ->where('filters.q', 'Jame')
+            ->where('meta.source', 'live')
+        );
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return ($query['search'] ?? null) === 'Jame';
+        });
+    }
+
+    public function test_players_page_ignores_blank_search_query(): void
+    {
+        $response = $this->get(route('players', ['q' => '   ']));
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('nba/players')
+            ->where('meta.status', 'idle')
+            ->where('meta.source', 'none')
+            ->where('hasQuery', false)
+            ->where('filters.q', '')
+        );
+
+        Http::assertNothingSent();
+    }
+
+    public function test_players_page_rejects_overlong_search_query(): void
+    {
+        $this->get(route('players', ['q' => str_repeat('a', 61)]))
+            ->assertSessionHasErrors('q');
+
+        Http::assertNothingSent();
+    }
+
+    public function test_players_page_reports_provider_failure_gracefully(): void
+    {
+        Http::fake([
+            'https://nba.test/players*' => Http::response([], 500),
+        ]);
+
+        $response = $this->get(route('players', ['q' => 'LeBron James']));
+
+        $response->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('nba/players')
+            ->has('players.data', 0)
+            ->where('meta.status', 'provider_error')
+            ->where('meta.source', 'unavailable')
+            ->where('hasQuery', true)
+        );
     }
 
     public function test_players_page_rejects_invalid_id(): void

@@ -10,6 +10,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
 import { regenerateRecoveryCodes } from '@/routes/two-factor';
 
 type Props = {
@@ -25,7 +26,16 @@ export default function TwoFactorRecoveryCodes({
 }: Props) {
     const [codesAreVisible, setCodesAreVisible] = useState<boolean>(false);
     const codesSectionRef = useRef<HTMLDivElement | null>(null);
+    const scrollTimeoutRef = useRef<number | null>(null);
     const canRegenerateCodes = recoveryCodesList.length > 0 && codesAreVisible;
+
+    useEffect(() => {
+        return () => {
+            if (scrollTimeoutRef.current !== null) {
+                window.clearTimeout(scrollTimeoutRef.current);
+            }
+        };
+    }, []);
 
     const toggleCodesVisibility = useCallback(async () => {
         if (!codesAreVisible && !recoveryCodesList.length) {
@@ -35,9 +45,17 @@ export default function TwoFactorRecoveryCodes({
         setCodesAreVisible(!codesAreVisible);
 
         if (!codesAreVisible) {
-            setTimeout(() => {
+            if (scrollTimeoutRef.current !== null) {
+                window.clearTimeout(scrollTimeoutRef.current);
+            }
+
+            scrollTimeoutRef.current = window.setTimeout(() => {
+                const reduceMotion = window.matchMedia(
+                    '(prefers-reduced-motion: reduce)',
+                ).matches;
+
                 codesSectionRef.current?.scrollIntoView({
-                    behavior: 'smooth',
+                    behavior: reduceMotion ? 'auto' : 'smooth',
                     block: 'nearest',
                 });
             });
@@ -55,9 +73,9 @@ export default function TwoFactorRecoveryCodes({
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="flex gap-3">
+                <CardTitle className="flex items-center gap-2.5">
                     <LockKeyhole className="size-4" aria-hidden="true" />
-                    2FA recovery codes
+                    Recovery codes
                 </CardTitle>
                 <CardDescription>
                     Recovery codes let you regain access if you lose your 2FA
@@ -67,6 +85,7 @@ export default function TwoFactorRecoveryCodes({
             <CardContent>
                 <div className="flex flex-col gap-3 select-none sm:flex-row sm:items-center sm:justify-between">
                     <Button
+                        type="button"
                         onClick={toggleCodesVisibility}
                         className="w-fit"
                         aria-expanded={codesAreVisible}
@@ -92,7 +111,14 @@ export default function TwoFactorRecoveryCodes({
                                     disabled={processing}
                                     aria-describedby="regenerate-warning"
                                 >
-                                    <RefreshCw /> Regenerate codes
+                                    {processing ? (
+                                        <Spinner />
+                                    ) : (
+                                        <RefreshCw aria-hidden="true" />
+                                    )}
+                                    {processing
+                                        ? 'Regenerating…'
+                                        : 'Regenerate codes'}
                                 </Button>
                             )}
                         </Form>
@@ -102,6 +128,9 @@ export default function TwoFactorRecoveryCodes({
                     id="recovery-codes-section"
                     className={`relative overflow-hidden transition-all duration-300 ${codesAreVisible ? 'h-auto opacity-100' : 'h-0 opacity-0'}`}
                     aria-hidden={!codesAreVisible}
+                    aria-busy={
+                        codesAreVisible && recoveryCodesList.length === 0
+                    }
                 >
                     <div className="mt-3 space-y-3">
                         {errors?.length ? (
@@ -126,9 +155,13 @@ export default function TwoFactorRecoveryCodes({
                                         ))
                                     ) : (
                                         <div
+                                            role="status"
+                                            aria-live="polite"
                                             className="space-y-2"
-                                            aria-label="Loading recovery codes"
                                         >
+                                            <span className="sr-only">
+                                                Loading recovery codes
+                                            </span>
                                             {Array.from(
                                                 { length: 8 },
                                                 (_, index) => (

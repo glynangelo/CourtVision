@@ -8,13 +8,11 @@ export default function Appearance() {
         <>
             <Head title="Appearance settings" />
 
-            <h1 className="sr-only">Appearance settings</h1>
-
-            <div className="space-y-6">
+            <div className="space-y-6 rounded-xl border border-border/70 bg-card p-5 shadow-sm sm:p-6">
                 <Heading
                     variant="small"
-                    title="Appearance settings"
-                    description="Update the appearance settings for your account"
+                    title="Appearance"
+                    description="Choose how CourtVision looks on this browser."
                 />
                 <AppearanceTabs />
             </div>

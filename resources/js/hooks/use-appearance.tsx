@@ -9,9 +9,12 @@ export type UseAppearanceReturn = {
     readonly updateAppearance: (mode: Appearance) => void;
 };
 
-const DEFAULT_APPEARANCE: Appearance = 'dark';
+const DEFAULT_APPEARANCE: Appearance = 'system';
 const listeners = new Set<() => void>();
 let currentAppearance: Appearance = DEFAULT_APPEARANCE;
+
+const isAppearance = (value: string | null): value is Appearance =>
+    value === 'light' || value === 'dark' || value === 'system';
 
 const prefersDark = (): boolean => {
     if (typeof window === 'undefined') {
@@ -30,14 +33,35 @@ const setCookie = (name: string, value: string, days = 365): void => {
     document.cookie = `${name}=${value};path=/;max-age=${maxAge};SameSite=Lax`;
 };
 
+const getCookieAppearance = (): Appearance | null => {
+    if (typeof document === 'undefined') {
+        return null;
+    }
+
+    const cookie = document.cookie
+        .split('; ')
+        .find((entry) => entry.startsWith('appearance='))
+        ?.split('=')[1];
+
+    if (!cookie || !isAppearance(cookie)) {
+        return null;
+    }
+
+    return cookie;
+};
+
 const getStoredAppearance = (): Appearance => {
     if (typeof window === 'undefined') {
         return DEFAULT_APPEARANCE;
     }
 
-    return (
-        (localStorage.getItem('appearance') as Appearance) || DEFAULT_APPEARANCE
-    );
+    const stored = localStorage.getItem('appearance');
+
+    if (isAppearance(stored)) {
+        return stored;
+    }
+
+    return getCookieAppearance() ?? DEFAULT_APPEARANCE;
 };
 
 const isDarkMode = (appearance: Appearance): boolean => {
@@ -78,11 +102,8 @@ export function initializeTheme(): void {
         return;
     }
 
-    if (!localStorage.getItem('appearance')) {
-        localStorage.setItem('appearance', DEFAULT_APPEARANCE);
-        setCookie('appearance', DEFAULT_APPEARANCE);
-    }
-
+    // Do not persist a default before the visitor makes a choice. Writing
+    // 'dark' here would override their OS preference and replace the SSR cookie.
     currentAppearance = getStoredAppearance();
     applyTheme(currentAppearance);
 

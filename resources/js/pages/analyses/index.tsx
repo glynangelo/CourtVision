@@ -1,7 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    ArrowRight,
+    CalendarDays,
     ClipboardList,
     FilePlus2,
+    Filter,
     Pencil,
     RotateCcw,
     Search,
@@ -11,15 +14,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DeleteAnalysisDialog } from '@/components/analyses/delete-analysis-dialog';
 import { DataEmptyState, Pagination } from '@/components/nba/data-status';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -45,6 +40,11 @@ type Props = {
     categories: string[];
     stats: AnalysisStats;
 };
+
+type PendingAction = 'apply' | 'reset' | null;
+
+const DELETED_ANALYSIS_STORAGE_KEY = 'courtvision:analysis-deleted-title';
+const ANALYSIS_DELETED_EVENT = 'courtvision:analysis-deleted';
 
 function formatDate(value: string): string {
     const date = new Date(value);
@@ -75,8 +75,21 @@ export default function AnalysesIndex({
     const [query, setQuery] = useState(filters.q ?? '');
     const [category, setCategory] = useState(filters.category ?? 'all');
     const [sort, setSort] = useState(filters.sort ?? 'newest');
-    const [loading, setLoading] = useState(false);
+    const [pending, setPending] = useState<PendingAction>(null);
     const [deleteTarget, setDeleteTarget] = useState<Analysis | null>(null);
+    const [announcement, setAnnouncement] = useState('');
+    const loading = pending !== null;
+    const committedQuery = filters.q.trim();
+    const committedCategory = filters.category ?? 'all';
+    const committedSort = filters.sort ?? 'newest';
+    const hasPendingChanges =
+        query.trim() !== committedQuery ||
+        category !== committedCategory ||
+        sort !== committedSort;
+    const hasCommittedFilters =
+        committedQuery !== '' ||
+        committedCategory !== 'all' ||
+        committedSort !== 'newest';
 
     useEffect(() => {
         setQuery(filters.q ?? '');
@@ -84,334 +97,460 @@ export default function AnalysesIndex({
         setSort(filters.sort ?? 'newest');
     }, [filters.q, filters.category, filters.sort]);
 
-    const visit = (
-        overrides: {
-            q?: string;
-            category?: string;
-            sort?: string;
-            page?: number;
-        } = {},
-    ) => {
-        const nextQuery = overrides.q ?? query;
-        const nextCategory = overrides.category ?? category;
-        const nextSort = overrides.sort ?? sort;
+    useEffect(() => {
+        const announceDeleted = (title: string) => {
+            setAnnouncement(
+                title !== '' ? `Deleted “${title}”.` : 'Analysis deleted.',
+            );
+            window.requestAnimationFrame(() => {
+                document.getElementById('analyses-heading')?.focus();
+            });
+        };
+        const handleDeleted = (event: Event) => {
+            const detail = (event as CustomEvent<{ title?: string }>).detail;
+
+            try {
+                window.sessionStorage.removeItem(DELETED_ANALYSIS_STORAGE_KEY);
+            } catch {
+                // Ignore storage access failures (e.g. privacy mode).
+            }
+
+            announceDeleted(
+                typeof detail?.title === 'string' ? detail.title : '',
+            );
+        };
+
+        let pendingTitle: string | null = null;
+
+        try {
+            pendingTitle = window.sessionStorage.getItem(
+                DELETED_ANALYSIS_STORAGE_KEY,
+            );
+        } catch {
+            // Ignore storage access failures (e.g. privacy mode).
+        }
+
+        if (pendingTitle !== null) {
+            handleDeleted(
+                new CustomEvent(ANALYSIS_DELETED_EVENT, {
+                    detail: { title: pendingTitle },
+                }),
+            );
+        }
+
+        window.addEventListener(ANALYSIS_DELETED_EVENT, handleDeleted);
+
+        return () =>
+            window.removeEventListener(ANALYSIS_DELETED_EVENT, handleDeleted);
+    }, []);
+
+    const draftParams = (): Record<string, string | number> => {
         const params: Record<string, string | number> = {};
 
-        if (nextQuery.trim() !== '') {
-            params.q = nextQuery.trim();
+        if (query.trim() !== '') {
+            params.q = query.trim();
         }
 
-        if (nextCategory !== 'all') {
-            params.category = nextCategory;
+        if (category !== 'all') {
+            params.category = category;
         }
 
-        if (nextSort !== 'newest') {
-            params.sort = nextSort;
+        if (sort !== 'newest') {
+            params.sort = sort;
         }
 
-        if (overrides.page !== undefined) {
-            params.page = overrides.page;
+        return params;
+    };
+
+    const go = (
+        params: Record<string, string | number>,
+        action: Exclude<PendingAction, null>,
+    ) => {
+        if (pending !== null) {
+            return;
         }
 
         router.get(analyses.url(), params, {
             preserveState: true,
             preserveScroll: true,
             only: ['analyses', 'filters', 'stats'],
-            onStart: () => setLoading(true),
-            onFinish: () => setLoading(false),
+            onStart: () => {
+                setAnnouncement('');
+                setPending(action);
+            },
+            onFinish: () => setPending(null),
         });
     };
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        visit();
+
+        if (loading || !hasPendingChanges) {
+            return;
+        }
+
+        go(draftParams(), 'apply');
     };
 
     const reset = () => {
+        if (loading) {
+            return;
+        }
+
         setQuery('');
         setCategory('all');
         setSort('newest');
 
-        router.get(
-            analyses.url(),
-            {},
-            {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['analyses', 'filters', 'stats'],
-                onStart: () => setLoading(true),
-                onFinish: () => setLoading(false),
-            },
-        );
+        if (hasCommittedFilters) {
+            go({}, 'reset');
+        }
     };
+
+    const applyDisabled = loading || !hasPendingChanges;
+    const resetDisabled =
+        loading ||
+        (query === '' &&
+            category === 'all' &&
+            sort === 'newest' &&
+            !hasCommittedFilters);
+    const sortLabels: Record<string, string> = {
+        newest: 'newest first',
+        oldest: 'oldest first',
+        title: 'title A–Z',
+    };
+    const activeFilterSummary = [
+        committedQuery !== '' ? `search “${committedQuery}”` : null,
+        committedCategory !== 'all' ? committedCategory : null,
+        committedSort !== 'newest'
+            ? `sorted ${sortLabels[committedSort] ?? committedSort}`
+            : null,
+    ]
+        .filter(Boolean)
+        .join(', ');
+    const showingAnnouncement = `Showing ${analysisPage.data.length} of ${analysisPage.total} analyses${
+        activeFilterSummary ? ` for ${activeFilterSummary}` : ''
+    }`;
+    const statusAnnouncement = loading
+        ? 'Loading analyses'
+        : announcement || showingAnnouncement;
 
     return (
         <>
             <Head title="My Analyses" />
 
-            <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
-                <section className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/15 via-card to-card p-6 sm:p-8">
-                    <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-                        <div className="max-w-2xl">
-                            <Badge
-                                variant="outline"
-                                className="border-primary/35 bg-primary/10 text-primary"
+            <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
+                <section className="border-b border-border/70 pb-8">
+                    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                        <div className="max-w-3xl min-w-0">
+                            <h1
+                                id="analyses-heading"
+                                tabIndex={-1}
+                                className="rounded-sm font-display text-4xl leading-[1.02] font-semibold tracking-tight text-balance focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none sm:text-5xl"
                             >
-                                <ClipboardList className="size-3" />
-                                Personal workspace
-                            </Badge>
-                            <h1 className="mt-4 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
                                 My Analyses
                             </h1>
-                            <p className="mt-3 leading-7 text-muted-foreground">
+                            <p className="mt-4 max-w-2xl leading-7 text-pretty text-muted-foreground">
                                 Save your own observations about teams, players,
                                 and games. Every analysis belongs to your
                                 account and is only visible to you.
                             </p>
                         </div>
 
-                        <Button asChild size="lg" className="w-fit">
-                            <Link href="/analyses/create">
-                                <FilePlus2 className="size-4" />
-                                New analysis
-                            </Link>
-                        </Button>
+                        <div className="flex flex-col gap-5 sm:flex-row sm:items-end lg:flex-col lg:items-end">
+                            <dl className="flex items-end gap-7">
+                                <div>
+                                    <dt className="text-xs font-medium text-muted-foreground">
+                                        Total saved
+                                    </dt>
+                                    <dd className="mt-1 font-display text-4xl leading-none font-semibold tabular-nums">
+                                        {stats.total}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium text-muted-foreground">
+                                        Categories used
+                                    </dt>
+                                    <dd className="mt-1 font-display text-4xl leading-none font-semibold tabular-nums">
+                                        {stats.categories}
+                                    </dd>
+                                </div>
+                            </dl>
+                            <Button asChild size="lg" className="w-fit">
+                                <Link href="/analyses/create" prefetch>
+                                    <FilePlus2
+                                        aria-hidden="true"
+                                        className="size-4"
+                                    />
+                                    New analysis
+                                </Link>
+                            </Button>
+                        </div>
                     </div>
-                </section>
-
-                <section className="grid gap-4 sm:grid-cols-3">
-                    <Card className="border-border/70 bg-card/70 py-4 shadow-none">
-                        <CardContent className="px-5">
-                            <p className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                                Total saved
-                            </p>
-                            <p className="mt-1 font-display text-3xl font-semibold">
-                                {stats.total}
-                            </p>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-border/70 bg-card/70 py-4 shadow-none">
-                        <CardContent className="px-5">
-                            <p className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                                Categories used
-                            </p>
-                            <p className="mt-1 font-display text-3xl font-semibold">
-                                {stats.categories}
-                            </p>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-border/70 bg-card/70 py-4 shadow-none">
-                        <CardContent className="px-5">
-                            <p className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                                Current page
-                            </p>
-                            <p className="mt-1 font-display text-3xl font-semibold">
-                                {analysisPage.current_page}
-                                <span className="text-lg font-normal text-muted-foreground">
-                                    {' '}
-                                    / {analysisPage.last_page}
-                                </span>
-                            </p>
-                        </CardContent>
-                    </Card>
                 </section>
 
                 <form
                     onSubmit={submit}
-                    className="grid gap-3 rounded-xl border border-border/70 bg-card/60 p-4 md:grid-cols-[minmax(0,1fr)_190px_170px_auto]"
+                    aria-label="Filter analyses"
+                    className="border border-border/70 bg-card/60 p-4 sm:p-5"
                 >
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="analysis-search">Search</Label>
-                        <Input
-                            id="analysis-search"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            placeholder="Search titles and analysis text"
-                            maxLength={100}
-                        />
-                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_190px_170px_auto]">
+                        <div className="grid gap-1.5 sm:col-span-2 xl:col-span-1">
+                            <Label htmlFor="analysis-search">Search</Label>
+                            <div className="relative">
+                                <Search
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                />
+                                <Input
+                                    id="analysis-search"
+                                    value={query}
+                                    onChange={(event) =>
+                                        setQuery(event.target.value)
+                                    }
+                                    placeholder="Search titles and analysis text"
+                                    maxLength={100}
+                                    className="pl-9"
+                                    disabled={loading}
+                                />
+                            </div>
+                        </div>
 
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="analysis-category">Category</Label>
-                        <Select
-                            value={category}
-                            onValueChange={(value) => {
-                                setCategory(value);
-                                visit({ category: value });
-                            }}
-                        >
-                            <SelectTrigger id="analysis-category">
-                                <SelectValue placeholder="All categories" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">
-                                    All categories
-                                </SelectItem>
-                                {categories.map((item) => (
-                                    <SelectItem key={item} value={item}>
-                                        {item}
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="analysis-category">Category</Label>
+                            <Select
+                                value={category}
+                                onValueChange={setCategory}
+                                disabled={loading}
+                            >
+                                <SelectTrigger
+                                    id="analysis-category"
+                                    className="w-full"
+                                >
+                                    <SelectValue placeholder="All categories" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">
+                                        All categories
                                     </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
+                                    {categories.map((item) => (
+                                        <SelectItem key={item} value={item}>
+                                            {item}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
 
-                    <div className="grid gap-1.5">
-                        <Label htmlFor="analysis-sort">Sort</Label>
-                        <Select
-                            value={sort}
-                            onValueChange={(value) => {
-                                setSort(value);
-                                visit({ sort: value });
-                            }}
-                        >
-                            <SelectTrigger id="analysis-sort">
-                                <SelectValue placeholder="Newest first" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="newest">
-                                    Newest first
-                                </SelectItem>
-                                <SelectItem value="oldest">
-                                    Oldest first
-                                </SelectItem>
-                                <SelectItem value="title">Title A-Z</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="analysis-sort">Sort</Label>
+                            <Select
+                                value={sort}
+                                onValueChange={setSort}
+                                disabled={loading}
+                            >
+                                <SelectTrigger
+                                    id="analysis-sort"
+                                    className="w-full"
+                                >
+                                    <SelectValue placeholder="Newest first" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="newest">
+                                        Newest first
+                                    </SelectItem>
+                                    <SelectItem value="oldest">
+                                        Oldest first
+                                    </SelectItem>
+                                    <SelectItem value="title">
+                                        Title A-Z
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
 
-                    <div className="flex items-end gap-2">
-                        <Button type="submit" disabled={loading}>
-                            {loading ? (
-                                <Spinner />
-                            ) : (
-                                <Search className="size-4" />
-                            )}
-                            Filter
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            onClick={reset}
-                            disabled={loading}
-                        >
-                            <RotateCcw className="size-4" />
-                            Reset
-                        </Button>
+                        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-1">
+                            <Button
+                                type="submit"
+                                disabled={applyDisabled}
+                                aria-label="Apply analysis filters"
+                            >
+                                {pending === 'apply' ? (
+                                    <Spinner />
+                                ) : (
+                                    <Filter
+                                        aria-hidden="true"
+                                        className="size-4"
+                                    />
+                                )}
+                                Apply
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={reset}
+                                disabled={resetDisabled}
+                            >
+                                {pending === 'reset' ? (
+                                    <Spinner />
+                                ) : (
+                                    <RotateCcw
+                                        aria-hidden="true"
+                                        className="size-4"
+                                    />
+                                )}
+                                Reset
+                            </Button>
+                        </div>
                     </div>
                 </form>
 
-                {analysisPage.data.length > 0 ? (
-                    <div
-                        className={cn(
-                            'grid gap-4 md:grid-cols-2 xl:grid-cols-3',
-                            loading && 'opacity-60',
-                        )}
-                    >
-                        {analysisPage.data.map((analysis) => (
-                            <Card
-                                key={analysis.id}
-                                className="h-full border-border/70 bg-card/70 shadow-none transition-colors hover:border-primary/45"
-                            >
-                                <CardHeader className="gap-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <Badge
-                                            variant="secondary"
-                                            className="font-normal"
-                                        >
+                <p role="status" aria-live="polite" className="sr-only">
+                    {statusAnnouncement}
+                </p>
+
+                <h2 className="sr-only">Saved analyses</h2>
+
+                <div
+                    aria-busy={loading}
+                    className={cn(
+                        'space-y-5 transition-opacity',
+                        loading && 'opacity-60',
+                    )}
+                >
+                    {analysisPage.data.length > 0 ? (
+                        <div className="grid gap-x-8 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
+                            {analysisPage.data.map((analysis) => (
+                                <article
+                                    key={analysis.id}
+                                    className="flex h-full flex-col"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                        <span className="inline-flex items-center border border-primary/35 px-2 py-0.5 text-xs font-medium text-primary">
                                             {analysis.category}
-                                        </Badge>
-                                        <span className="text-xs text-muted-foreground">
+                                        </span>
+                                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                            <CalendarDays
+                                                aria-hidden="true"
+                                                className="size-3.5"
+                                            />
                                             {formatDate(analysis.updated_at)}
                                         </span>
                                     </div>
-                                    <CardTitle className="text-lg leading-6 tracking-tight">
+                                    <h3 className="mt-4 font-display text-xl leading-7 font-semibold tracking-tight text-balance">
                                         <Link
                                             href={`/analyses/${analysis.id}`}
-                                            className="transition-colors hover:text-primary"
+                                            prefetch
+                                            className="rounded-sm transition-colors hover:text-primary"
                                         >
                                             {analysis.title}
                                         </Link>
-                                    </CardTitle>
-                                    <CardDescription className="line-clamp-3 leading-6">
+                                    </h3>
+                                    <p className="mt-2 line-clamp-3 text-sm leading-6 text-pretty text-muted-foreground">
                                         {excerpt(analysis.body)}
-                                    </CardDescription>
-                                </CardHeader>
+                                    </p>
 
-                                <CardContent className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            asChild
-                                        >
-                                            <Link
-                                                href={`/analyses/${analysis.id}`}
+                                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-6">
+                                        <div className="flex items-center gap-1 sm:gap-2">
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="px-2 sm:px-3"
+                                                asChild
                                             >
-                                                Read
-                                            </Link>
-                                        </Button>
+                                                <Link
+                                                    href={`/analyses/${analysis.id}`}
+                                                    prefetch
+                                                >
+                                                    Read
+                                                    <ArrowRight
+                                                        aria-hidden="true"
+                                                        className="size-3.5"
+                                                    />
+                                                </Link>
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="px-2 sm:px-3"
+                                                asChild
+                                            >
+                                                <Link
+                                                    href={`/analyses/${analysis.id}/edit`}
+                                                    prefetch
+                                                >
+                                                    <Pencil
+                                                        aria-hidden="true"
+                                                        className="size-4"
+                                                    />
+                                                    Edit
+                                                </Link>
+                                            </Button>
+                                        </div>
                                         <Button
                                             variant="ghost"
                                             size="sm"
-                                            asChild
+                                            className="px-2 text-destructive hover:bg-destructive/10 hover:text-destructive sm:px-3"
+                                            aria-label={`Delete analysis: ${analysis.title}`}
+                                            disabled={loading}
+                                            onClick={() =>
+                                                setDeleteTarget(analysis)
+                                            }
                                         >
-                                            <Link
-                                                href={`/analyses/${analysis.id}/edit`}
-                                            >
-                                                <Pencil className="size-4" />
-                                                Edit
-                                            </Link>
+                                            <Trash2
+                                                aria-hidden="true"
+                                                className="size-4"
+                                            />
+                                            Delete
                                         </Button>
                                     </div>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                        onClick={() =>
-                                            setDeleteTarget(analysis)
-                                        }
-                                    >
-                                        <Trash2 className="size-4" />
-                                        Delete
-                                    </Button>
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
-                ) : stats.total === 0 ? (
-                    <DataEmptyState
-                        icon={ClipboardList}
-                        title="Your analysis library is empty"
-                        description="Create your first analysis to start building a private record of the teams, players, and games you are studying."
-                        action={
-                            <Button asChild>
-                                <Link href="/analyses/create">
-                                    <FilePlus2 className="size-4" />
-                                    Create your first analysis
-                                </Link>
-                            </Button>
-                        }
-                    />
-                ) : (
-                    <DataEmptyState
-                        icon={Search}
-                        title="No analyses match these filters"
-                        description="Try a different search term or clear the category and sort filters to see more of your library."
-                        action={
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={reset}
-                            >
-                                <RotateCcw className="size-4" />
-                                Clear filters
-                            </Button>
-                        }
-                    />
-                )}
+                                </article>
+                            ))}
+                        </div>
+                    ) : stats.total === 0 ? (
+                        <DataEmptyState
+                            icon={ClipboardList}
+                            title="Your analysis library is empty"
+                            description="Create your first analysis to start building a private library of the teams, players, and games you are studying."
+                            action={
+                                <Button asChild>
+                                    <Link href="/analyses/create" prefetch>
+                                        <FilePlus2
+                                            aria-hidden="true"
+                                            className="size-4"
+                                        />
+                                        Create your first analysis
+                                    </Link>
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <DataEmptyState
+                            icon={Search}
+                            title="No analyses match these filters"
+                            description="Try a different search term or clear the filters to see more of your library."
+                            action={
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={reset}
+                                    disabled={resetDisabled}
+                                >
+                                    {pending === 'reset' ? (
+                                        <Spinner />
+                                    ) : (
+                                        <RotateCcw
+                                            aria-hidden="true"
+                                            className="size-4"
+                                        />
+                                    )}
+                                    Clear filters
+                                </Button>
+                            }
+                        />
+                    )}
 
-                <Pagination paginator={analysisPage} />
+                    <Pagination paginator={analysisPage} />
+                </div>
 
                 <DeleteAnalysisDialog
                     analysis={deleteTarget}
@@ -420,6 +559,14 @@ export default function AnalysesIndex({
                         if (!open) {
                             setDeleteTarget(null);
                         }
+                    }}
+                    onDeleted={(title) => {
+                        setAnnouncement(`Deleted “${title}”.`);
+                        window.requestAnimationFrame(() => {
+                            document
+                                .getElementById('analyses-heading')
+                                ?.focus();
+                        });
                     }}
                 />
             </div>

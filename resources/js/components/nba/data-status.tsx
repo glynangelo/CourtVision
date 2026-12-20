@@ -16,11 +16,11 @@ import { cn } from '@/lib/utils';
 import type { NbaMeta, NbaMetaSource, Paginated } from '@/types';
 
 const sourceLabels: Record<NbaMetaSource, string> = {
-    live: 'Live provider data',
-    cache: 'Cached data',
-    stale: 'Stale cache',
-    unavailable: 'Provider unavailable',
-    none: 'Awaiting lookup',
+    live: 'Live data',
+    cache: 'Recently updated',
+    stale: 'Older data',
+    unavailable: 'Data unavailable',
+    none: 'Not loaded',
 };
 
 function sourceBadgeClass(source: NbaMetaSource): string {
@@ -56,21 +56,50 @@ function formatTimestamp(value: string | null): string {
 }
 
 function StatusIcon({ source }: { source: NbaMetaSource }) {
+    const className = 'size-4';
+
     switch (source) {
         case 'live':
             return (
-                <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2
+                    aria-hidden="true"
+                    className={cn(
+                        className,
+                        'text-emerald-600 dark:text-emerald-400',
+                    )}
+                />
             );
         case 'cache':
-            return <Clock3 className="size-4 text-sky-600 dark:text-sky-400" />;
+            return (
+                <Clock3
+                    aria-hidden="true"
+                    className={cn(className, 'text-sky-600 dark:text-sky-400')}
+                />
+            );
         case 'stale':
             return (
-                <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
+                <AlertTriangle
+                    aria-hidden="true"
+                    className={cn(
+                        className,
+                        'text-amber-600 dark:text-amber-400',
+                    )}
+                />
             );
         case 'unavailable':
-            return <WifiOff className="size-4 text-destructive" />;
+            return (
+                <WifiOff
+                    aria-hidden="true"
+                    className={cn(className, 'text-destructive')}
+                />
+            );
         default:
-            return <Database className="size-4 text-primary" />;
+            return (
+                <Database
+                    aria-hidden="true"
+                    className={cn(className, 'text-primary')}
+                />
+            );
     }
 }
 
@@ -79,11 +108,13 @@ export function DataStatusBanner({
     title,
     onRefresh,
     refreshing = false,
+    busy = false,
 }: {
     meta: NbaMeta;
     title: string;
     onRefresh?: () => void;
     refreshing?: boolean;
+    busy?: boolean;
 }) {
     const canRefresh =
         onRefresh !== undefined &&
@@ -93,12 +124,12 @@ export function DataStatusBanner({
     return (
         <div
             className={cn(
-                'rounded-xl border p-4',
+                'border-y px-4 py-4 sm:px-5',
                 meta.source === 'unavailable'
                     ? 'border-destructive/35 bg-destructive/5'
                     : meta.source === 'stale'
                       ? 'border-amber-500/35 bg-amber-500/5'
-                      : 'border-border/70 bg-card/60',
+                      : 'border-border/70 bg-card/50',
             )}
         >
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -129,13 +160,9 @@ export function DataStatusBanner({
                     )}
 
                     <p className="text-xs leading-5 text-muted-foreground">
-                        {formatTimestamp(meta.fetched_at)}
-                        {' · '}
-                        {meta.quota.used}/{meta.quota.budget} internal daily
-                        requests used ({meta.quota.remaining} remaining)
-                        {' · '}
-                        {meta.quota.minute_used}/{meta.quota.minute_limit} this
-                        minute
+                        {meta.fetched_at
+                            ? `Updated ${formatTimestamp(meta.fetched_at)}`
+                            : 'No update yet'}
                     </p>
                 </div>
 
@@ -146,21 +173,39 @@ export function DataStatusBanner({
                             variant="outline"
                             size="sm"
                             onClick={onRefresh}
-                            disabled={refreshing || !canRefresh}
+                            disabled={busy || refreshing || !canRefresh}
                         >
                             {refreshing ? (
                                 <Spinner />
                             ) : (
-                                <RefreshCw className="size-4" />
+                                <RefreshCw
+                                    aria-hidden="true"
+                                    className="size-4"
+                                />
                             )}
-                            {refreshing ? 'Refreshing' : 'Refresh live data'}
+                            {refreshing ? 'Refreshing…' : 'Refresh data'}
                         </Button>
-                        <span className="text-[11px] text-muted-foreground">
-                            Uses one live provider request
+                        <span className="text-xs text-muted-foreground">
+                            {refreshing
+                                ? 'Checking for the latest data…'
+                                : busy
+                                  ? 'Wait for the current update to finish.'
+                                  : canRefresh
+                                    ? 'Loads the latest available data.'
+                                    : 'Refresh is temporarily unavailable.'}
                         </span>
                     </div>
                 )}
             </div>
+            <span role="status" aria-live="polite" className="sr-only">
+                {refreshing
+                    ? 'Refreshing data'
+                    : `${sourceLabels[meta.source]}. ${
+                          meta.fetched_at
+                              ? `Updated ${formatTimestamp(meta.fetched_at)}`
+                              : 'No update yet'
+                      }`}
+            </span>
         </div>
     );
 }
@@ -172,6 +217,26 @@ function decodePaginationLabel(label: string): string {
         .replace(/&amp;/g, '&');
 }
 
+function paginationUrl(url: string): string {
+    try {
+        const parsed = new URL(url, 'http://courtvision.local');
+
+        if (
+            !parsed.searchParams.has('refresh') &&
+            !parsed.searchParams.has('stats_refresh')
+        ) {
+            return url;
+        }
+
+        parsed.searchParams.delete('refresh');
+        parsed.searchParams.delete('stats_refresh');
+
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+        return url;
+    }
+}
+
 export function Pagination<T>({ paginator }: { paginator: Paginated<T> }) {
     if (paginator.last_page <= 1) {
         return null;
@@ -180,7 +245,7 @@ export function Pagination<T>({ paginator }: { paginator: Paginated<T> }) {
     return (
         <nav
             aria-label="Pagination"
-            className="flex flex-col gap-3 border-t border-border/60 pt-5 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 border-t border-border/70 pt-5 sm:flex-row sm:items-center sm:justify-between"
         >
             <p className="text-sm text-muted-foreground">
                 Showing{' '}
@@ -202,10 +267,10 @@ export function Pagination<T>({ paginator }: { paginator: Paginated<T> }) {
                     link.url ? (
                         <Link
                             key={`${link.label}-${index}`}
-                            href={link.url}
+                            href={paginationUrl(link.url)}
                             preserveScroll
                             className={cn(
-                                'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2.5 text-sm transition-colors',
+                                'inline-flex h-11 min-w-11 items-center justify-center rounded-md border px-3 text-sm transition-colors md:h-9 md:min-w-9 md:px-2.5',
                                 link.active
                                     ? 'border-primary bg-primary text-primary-foreground'
                                     : 'border-border/70 bg-background/60 text-muted-foreground hover:border-primary/50 hover:text-foreground',
@@ -217,7 +282,8 @@ export function Pagination<T>({ paginator }: { paginator: Paginated<T> }) {
                     ) : (
                         <span
                             key={`${link.label}-${index}`}
-                            className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-border/40 px-2.5 text-sm text-muted-foreground/50"
+                            aria-disabled="true"
+                            className="inline-flex h-11 min-w-11 items-center justify-center rounded-md border border-border/40 px-3 text-sm text-muted-foreground md:h-9 md:min-w-9 md:px-2.5"
                         >
                             {decodePaginationLabel(link.label)}
                         </span>
@@ -240,12 +306,12 @@ export function DataEmptyState({
     action?: ReactNode;
 }) {
     return (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 bg-card/50 px-6 py-12 text-center">
-            <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/20">
-                <Icon className="size-5" />
-            </span>
-            <h3 className="mt-4 font-medium">{title}</h3>
-            <p className="mt-1.5 max-w-lg text-sm leading-6 text-muted-foreground">
+        <div className="flex flex-col items-center justify-center border border-dashed border-border/70 bg-card/40 px-6 py-12 text-center">
+            <Icon aria-hidden="true" className="size-5 text-primary" />
+            <h3 className="mt-3 font-display text-lg font-semibold tracking-tight">
+                {title}
+            </h3>
+            <p className="mt-1.5 max-w-lg text-sm leading-6 text-pretty text-muted-foreground">
                 {description}
             </p>
             {action && <div className="mt-5">{action}</div>}

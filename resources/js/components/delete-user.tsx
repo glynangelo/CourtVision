@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
@@ -15,35 +15,64 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 
 export default function DeleteUser() {
     const passwordInput = useRef<HTMLInputElement>(null);
+    const [open, setOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [formKey, setFormKey] = useState(0);
+
+    const handleOpenChange = (nextOpen: boolean) => {
+        if (deleting) {
+            return;
+        }
+
+        setOpen(nextOpen);
+
+        if (!nextOpen) {
+            setFormKey((key) => key + 1);
+        }
+    };
 
     return (
         <div className="space-y-6">
             <Heading
                 variant="small"
                 title="Delete account"
-                description="Delete your account and all of its resources"
+                description="Permanently delete your account and all of its data."
             />
-            <div className="space-y-4 rounded-lg border border-red-100 bg-red-50 p-4 dark:border-red-200/10 dark:bg-red-700/10">
-                <div className="relative space-y-0.5 text-red-600 dark:text-red-100">
-                    <p className="font-medium">Warning</p>
+            <div className="space-y-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4 sm:p-5">
+                <div className="space-y-1 text-destructive">
+                    <p className="font-semibold">Warning</p>
                     <p className="text-sm">
-                        Please proceed with caution, this cannot be undone.
+                        This action cannot be undone. Please proceed with
+                        caution.
                     </p>
                 </div>
 
-                <Dialog>
+                <Dialog open={open} onOpenChange={handleOpenChange}>
                     <DialogTrigger asChild>
                         <Button
+                            type="button"
                             variant="destructive"
                             data-test="delete-user-button"
                         >
                             Delete account
                         </Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent
+                        onEscapeKeyDown={(event) => {
+                            if (deleting) {
+                                event.preventDefault();
+                            }
+                        }}
+                        onPointerDownOutside={(event) => {
+                            if (deleting) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
                         <DialogTitle>
                             Are you sure you want to delete your account?
                         </DialogTitle>
@@ -55,10 +84,13 @@ export default function DeleteUser() {
                         </DialogDescription>
 
                         <Form
+                            key={formKey}
                             {...ProfileController.destroy.form()}
                             options={{
                                 preserveScroll: true,
                             }}
+                            onStart={() => setDeleting(true)}
+                            onFinish={() => setDeleting(false)}
                             onError={() => passwordInput.current?.focus()}
                             resetOnSuccess
                             className="space-y-6"
@@ -79,15 +111,31 @@ export default function DeleteUser() {
                                             ref={passwordInput}
                                             placeholder="Password"
                                             autoComplete="current-password"
+                                            disabled={deleting}
+                                            aria-invalid={
+                                                errors.password
+                                                    ? true
+                                                    : undefined
+                                            }
+                                            aria-describedby={
+                                                errors.password
+                                                    ? 'delete-password-error'
+                                                    : undefined
+                                            }
                                         />
 
-                                        <InputError message={errors.password} />
+                                        <InputError
+                                            id="delete-password-error"
+                                            message={errors.password}
+                                        />
                                     </div>
 
                                     <DialogFooter className="gap-2">
                                         <DialogClose asChild>
                                             <Button
+                                                type="button"
                                                 variant="secondary"
+                                                disabled={processing}
                                                 onClick={() =>
                                                     resetAndClearErrors()
                                                 }
@@ -97,16 +145,15 @@ export default function DeleteUser() {
                                         </DialogClose>
 
                                         <Button
+                                            type="submit"
                                             variant="destructive"
                                             disabled={processing}
-                                            asChild
+                                            data-test="confirm-delete-user-button"
                                         >
-                                            <button
-                                                type="submit"
-                                                data-test="confirm-delete-user-button"
-                                            >
-                                                Delete account
-                                            </button>
+                                            {processing && <Spinner />}
+                                            {processing
+                                                ? 'Deleting…'
+                                                : 'Delete account'}
                                         </Button>
                                     </DialogFooter>
                                 </>

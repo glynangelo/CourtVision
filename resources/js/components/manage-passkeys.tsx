@@ -15,11 +15,14 @@ const EmptyState = () => {
     return (
         <div className="p-8 text-center">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
-                <KeyRound className="h-7 w-7 text-muted-foreground" />
+                <KeyRound
+                    aria-hidden="true"
+                    className="h-7 w-7 text-muted-foreground"
+                />
             </div>
             <p className="font-medium">No passkeys yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-                Add a passkey to sign in without a password
+                Add a passkey to sign in without a password.
             </p>
         </div>
     );
@@ -28,10 +31,13 @@ const EmptyState = () => {
 export default function ManagePasskeys(props: Props) {
     const passkeys = props.passkeys ?? [];
 
-    const handleDelete = (id: number, onError: () => void) => {
+    const handleDelete = (id: number, onError: (message: string) => void) => {
         router.delete(destroy.url(id), {
             preserveScroll: true,
-            onError,
+            onError: () =>
+                onError(
+                    'We could not remove this passkey. Your passkey is still active — please try again.',
+                ),
         });
     };
 
@@ -44,14 +50,14 @@ export default function ManagePasskeys(props: Props) {
     }
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 rounded-xl border border-border/70 bg-card p-5 shadow-sm sm:p-6">
             <Heading
                 variant="small"
                 title="Passkeys"
-                description="Manage your passkeys for passwordless sign-in"
+                description="Sign in with your device instead of typing a password."
             />
 
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div className="overflow-hidden rounded-xl border border-border">
                 {passkeys.length > 0 ? (
                     passkeys.map((passkey) => (
                         <PasskeyItem

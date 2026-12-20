@@ -1,13 +1,5 @@
-import { Head, router } from '@inertiajs/react';
-import {
-    Activity,
-    ClipboardList,
-    RotateCcw,
-    Search,
-    Target,
-    UserSearch,
-    Users,
-} from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import { RotateCcw, Search, UserSearch } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { PlayerCard } from '@/components/nba/data-cards';
@@ -16,37 +8,32 @@ import {
     DataStatusBanner,
     Pagination,
 } from '@/components/nba/data-status';
-import {
-    InsightCard,
-    NarrativeHero,
-    SectionPager,
-} from '@/components/nba/narrative-ui';
+import { NarrativeHero, SectionPager } from '@/components/nba/narrative-ui';
+import { PlayerStatsView, SeasonSelect } from '@/components/nba/statistics';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { formatSeason } from '@/lib/nba';
 import { cn } from '@/lib/utils';
 import { games, players, teams } from '@/routes';
-import type { NbaMeta, Paginated, Player } from '@/types';
+import type { NbaMeta, Paginated, Player, PlayerSeasonStats } from '@/types';
 
-const focusAreas = [
+const fieldGuide = [
     {
-        icon: Users,
-        title: 'Player profiles',
+        title: 'Identity and team',
         description:
-            'Names, physical details, experience, and positions help turn a roster list into a set of recognizable athletes with distinct backgrounds.',
+            'Player ID, name, jersey number, and position identify the athlete. The team name, or team ID when no name is listed, connects the profile to the organization from the Teams chapter.',
     },
     {
-        icon: Target,
-        title: 'Roles & responsibilities',
+        title: 'Physical details',
         description:
-            'Basketball depends on different skills working together. Position and role give us a lens for understanding how a player fits into a team.',
+            "Height and weight are listed measurements. They describe a player's size and should be read as context, not as ability or output.",
     },
     {
-        icon: Activity,
-        title: 'Performance context',
+        title: 'Background and experience',
         description:
-            'Verified profile details are loaded on demand. Missing fields are shown honestly instead of being filled with invented statistics.',
+            "Birth date, birth country, college, affiliation, NBA start year, and pro seasons describe a player's route into the league. Missing values are labeled as not provided.",
     },
 ];
 
@@ -55,15 +42,42 @@ type Props = {
     filters: {
         q: string;
         id: number | null;
+        season: number;
         refresh: boolean;
     };
+    seasons: number[];
+    playerStats: PlayerSeasonStats | null;
+    statsMeta: NbaMeta;
     meta: NbaMeta;
     hasQuery: boolean;
 };
 
+type PendingAction =
+    | 'apply'
+    | 'refresh'
+    | 'reset'
+    | 'season'
+    | 'statsRefresh'
+    | null;
+
+function sameParams(
+    left: Record<string, string | number>,
+    right: Record<string, string | number>,
+): boolean {
+    const leftKeys = Object.keys(left);
+
+    return (
+        leftKeys.length === Object.keys(right).length &&
+        leftKeys.every((key) => String(left[key]) === String(right[key]))
+    );
+}
+
 export default function NbaPlayers({
     players: playerPage,
     filters,
+    seasons,
+    playerStats,
+    statsMeta,
     meta,
     hasQuery,
 }: Props) {
@@ -71,14 +85,40 @@ export default function NbaPlayers({
     const [playerId, setPlayerId] = useState(
         filters.id !== null ? String(filters.id) : '',
     );
-    const [loading, setLoading] = useState(false);
+    const [pending, setPending] = useState<PendingAction>(null);
+    const loading = pending !== null;
 
     useEffect(() => {
         setQuery(filters.q ?? '');
         setPlayerId(filters.id !== null ? String(filters.id) : '');
     }, [filters.q, filters.id]);
 
-    const activeParams = (): Record<string, string | number> => {
+    const go = (
+        params: Record<string, string | number>,
+        action: Exclude<PendingAction, null>,
+    ) => {
+        if (pending !== null) {
+            return;
+        }
+
+        router.get(players.url(), params, {
+            preserveState: true,
+            preserveScroll: true,
+            only: [
+                'players',
+                'filters',
+                'meta',
+                'hasQuery',
+                'seasons',
+                'playerStats',
+                'statsMeta',
+            ],
+            onStart: () => setPending(action),
+            onFinish: () => setPending(null),
+        });
+    };
+
+    const draftParams = (): Record<string, string | number> => {
         if (playerId.trim() !== '') {
             return { id: playerId.trim() };
         }
@@ -90,255 +130,459 @@ export default function NbaPlayers({
         return {};
     };
 
-    const visit = (overrides: { refresh?: number } = {}) => {
-        const params: Record<string, string | number> = activeParams();
-
-        if (overrides.refresh !== undefined) {
-            params.refresh = overrides.refresh;
+    const committedParams = (): Record<string, string | number> => {
+        if (filters.id !== null) {
+            return { id: filters.id };
         }
 
-        router.get(players.url(), params, {
-            preserveState: true,
-            preserveScroll: true,
-            only: ['players', 'filters', 'meta', 'hasQuery'],
-            onStart: () => setLoading(true),
-            onFinish: () => setLoading(false),
-        });
+        if (filters.q.trim() !== '') {
+            return { q: filters.q.trim() };
+        }
+
+        return {};
+    };
+
+    const hasPendingChanges = !sameParams(draftParams(), committedParams());
+    const committedHasFilters = Object.keys(committedParams()).length > 0;
+
+    const refreshCommitted = () => {
+        if (loading || !hasQuery) {
+            return;
+        }
+
+        go({ ...committedParams(), refresh: 1 }, 'refresh');
+    };
+
+    const changeSeason = (season: number) => {
+        if (loading || season === filters.season) {
+            return;
+        }
+
+        go({ ...committedParams(), season }, 'season');
+    };
+
+    const refreshStats = () => {
+        if (loading || filters.id === null) {
+            return;
+        }
+
+        go(
+            {
+                id: filters.id,
+                season: filters.season,
+                stats_refresh: 1,
+            },
+            'statsRefresh',
+        );
     };
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
-        if (playerId.trim() === '' && query.trim() === '') {
+        if (loading) {
+            return;
+        }
+
+        const params = draftParams();
+
+        if (Object.keys(params).length === 0) {
             reset();
             return;
         }
 
-        visit();
+        if (hasPendingChanges) {
+            go(params, 'apply');
+        }
     };
 
     const reset = () => {
+        if (loading) {
+            return;
+        }
+
         setQuery('');
         setPlayerId('');
 
-        router.get(
-            players.url(),
-            {},
-            {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['players', 'filters', 'meta', 'hasQuery'],
-                onStart: () => setLoading(true),
-                onFinish: () => setLoading(false),
-            },
-        );
+        if (committedHasFilters) {
+            go({}, 'reset');
+        }
     };
 
-    const canRefresh =
-        hasQuery || playerId.trim() !== '' || query.trim() !== '';
+    const canRefresh = hasQuery;
+    const applyDisabled = loading || !hasPendingChanges;
+    const resetDisabled =
+        loading || (query === '' && playerId === '' && !committedHasFilters);
+    const lookupSummary =
+        filters.id !== null
+            ? `player ID ${filters.id}`
+            : filters.q.trim() !== ''
+              ? `search “${filters.q.trim()}”`
+              : '';
+    const showingAnnouncement = hasQuery
+        ? `Showing ${playerPage.data.length} of ${playerPage.total} player ${
+              playerPage.total === 1 ? 'profile' : 'profiles'
+          }${lookupSummary ? ` for ${lookupSummary}` : ''}`
+        : 'No player lookup active';
+    const statusAnnouncement =
+        pending === 'apply' || pending === 'reset'
+            ? 'Loading player profiles'
+            : pending === 'season'
+              ? 'Loading player season statistics'
+              : pending === 'statsRefresh'
+                ? 'Refreshing player season statistics'
+                : showingAnnouncement;
 
     return (
         <>
-            <Head title="The Players: The Athletes Behind the Game" />
+            <Head title="The players: the athletes behind the game" />
 
             <NarrativeHero
-                eyebrow="Section 02 - Players"
-                title="The Players: The Athletes Behind the Game"
-                description="Teams set the stage, but players make the action. Behind every possession are athletes with different roles, skills, and responsibilities, all operating inside the context of a team."
+                eyebrow="Chapter 03 of 05 · Players"
+                title="The players: the athletes behind the game"
+                description="The Teams chapter showed who competes and where each franchise sits. This chapter shifts the view from organizations to individuals: a player profile brings together position, team affiliation, physical details, and background, the details that help you recognize the athlete inside the team context. Those profiles set up the games where teams and players meet."
             />
 
             <div className="mx-auto w-full max-w-7xl space-y-14 px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-                <section className="grid gap-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-start">
-                    <div>
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            From organizations to individuals
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
-                            The athletes inside the system
-                        </h2>
-                    </div>
-                    <div className="space-y-4 leading-7 text-muted-foreground">
-                        <p>
-                            A roster is not simply a list of names. Each player
-                            brings a position, a role, and a path into the
-                            league. Understanding those details helps explain
-                            why players are asked to do different jobs on the
-                            floor.
-                        </p>
-                        <p>
-                            In this chapter, the team perspective remains
-                            visible. A player&apos;s contribution is best
-                            understood alongside the organization and system
-                            that surround them.
-                        </p>
-                        <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                            <ClipboardList className="size-4 text-primary" />
-                            <span>
-                                Next, see how player and team performance meet
-                                in the game itself.
-                            </span>
-                        </div>
-                    </div>
-                </section>
-
-                <section>
+                <section aria-labelledby="player-lookup-heading">
                     <div className="max-w-2xl">
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            What this chapter will examine
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
-                            Three dimensions of the athlete
+                        <h2
+                            id="player-lookup-heading"
+                            className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+                        >
+                            Search player profiles
                         </h2>
-                    </div>
-
-                    <div className="mt-8 grid gap-5 md:grid-cols-3">
-                        {focusAreas.map((area) => (
-                            <InsightCard
-                                key={area.title}
-                                icon={area.icon}
-                                title={area.title}
-                                description={area.description}
-                            />
-                        ))}
-                    </div>
-                </section>
-
-                <section>
-                    <div className="max-w-2xl">
-                        <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
-                            Player lookup
-                        </p>
-                        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
-                            Search verified player profiles
-                        </h2>
-                        <p className="mt-3 leading-7 text-muted-foreground">
-                            Nothing is requested from the provider until you
-                            submit a lookup. Profiles and search results are
-                            cached for 24 hours, and missing details such as a
-                            photo are shown as unavailable rather than filled
-                            in.
+                        <p className="mt-3 leading-7 text-pretty text-muted-foreground">
+                            Use the lookup to find a player by name or by player
+                            ID. Results show the profile fields available for
+                            that player, and missing details are marked as not
+                            provided.
                         </p>
                     </div>
 
                     <div className="mt-8 space-y-5">
-                        <DataStatusBanner
-                            meta={meta}
-                            title="Players data"
-                            onRefresh={
-                                canRefresh
-                                    ? () => visit({ refresh: 1 })
-                                    : undefined
-                            }
-                            refreshing={loading}
-                        />
-
                         <form
                             onSubmit={submit}
-                            className="grid gap-3 rounded-xl border border-border/70 bg-card/60 p-4 md:grid-cols-[minmax(0,1fr)_180px_auto]"
+                            aria-label="Look up a player"
+                            className="border-y border-border/70 bg-card/40 px-4 py-5 sm:px-5"
                         >
-                            <div className="grid gap-1.5">
-                                <Label htmlFor="player-search">
-                                    Player name
-                                </Label>
-                                <Input
-                                    id="player-search"
-                                    value={query}
-                                    onChange={(event) =>
-                                        setQuery(event.target.value)
-                                    }
-                                    placeholder="e.g. LeBron James"
-                                    maxLength={60}
-                                />
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_200px_auto]">
+                                <div className="grid gap-1.5 sm:col-span-2 lg:col-span-1">
+                                    <Label htmlFor="player-search">
+                                        Player name
+                                    </Label>
+                                    <div className="relative">
+                                        <Search
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                        />
+                                        <Input
+                                            id="player-search"
+                                            value={query}
+                                            onChange={(event) =>
+                                                setQuery(event.target.value)
+                                            }
+                                            placeholder="e.g. LeBron James"
+                                            maxLength={60}
+                                            disabled={loading}
+                                            className="pl-9"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="player-id">
+                                        Or player ID
+                                    </Label>
+                                    <Input
+                                        id="player-id"
+                                        type="number"
+                                        min={1}
+                                        value={playerId}
+                                        onChange={(event) =>
+                                            setPlayerId(event.target.value)
+                                        }
+                                        placeholder="e.g. 265"
+                                        disabled={loading}
+                                    />
+                                </div>
+
+                                <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-1">
+                                    <Button
+                                        type="submit"
+                                        disabled={applyDisabled}
+                                        aria-label="Look up player"
+                                    >
+                                        {pending === 'apply' ? (
+                                            <Spinner />
+                                        ) : (
+                                            <Search
+                                                aria-hidden="true"
+                                                className="size-4"
+                                            />
+                                        )}
+                                        Look up
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        onClick={reset}
+                                        disabled={resetDisabled}
+                                    >
+                                        {pending === 'reset' ? (
+                                            <Spinner />
+                                        ) : (
+                                            <RotateCcw
+                                                aria-hidden="true"
+                                                className="size-4"
+                                            />
+                                        )}
+                                        Reset
+                                    </Button>
+                                </div>
                             </div>
 
-                            <div className="grid gap-1.5">
-                                <Label htmlFor="player-id">
-                                    Or provider player ID
-                                </Label>
-                                <Input
-                                    id="player-id"
-                                    type="number"
-                                    min={1}
-                                    value={playerId}
-                                    onChange={(event) =>
-                                        setPlayerId(event.target.value)
-                                    }
-                                    placeholder="e.g. 265"
-                                />
-                            </div>
-
-                            <div className="flex items-end gap-2">
-                                <Button type="submit" disabled={loading}>
-                                    {loading ? (
-                                        <Spinner />
-                                    ) : (
-                                        <Search className="size-4" />
-                                    )}
-                                    Look up
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    onClick={reset}
-                                    disabled={loading}
-                                >
-                                    <RotateCcw className="size-4" />
-                                    Reset
-                                </Button>
-                            </div>
+                            <p className="mt-4 border-t border-border/60 pt-3 text-xs leading-5 text-pretty text-muted-foreground">
+                                Player IDs follow the data provider&apos;s
+                                numbering. If you enter both a name and an ID,
+                                the ID is used.
+                            </p>
                         </form>
 
-                        <p className="text-xs leading-5 text-muted-foreground">
-                            The player ID takes precedence when both fields are
-                            filled. Cached profiles are served without using a
-                            provider request.
+                        <DataStatusBanner
+                            meta={meta}
+                            title="Player profiles"
+                            onRefresh={
+                                canRefresh ? refreshCommitted : undefined
+                            }
+                            refreshing={pending === 'refresh'}
+                            busy={loading}
+                        />
+
+                        <p role="status" aria-live="polite" className="sr-only">
+                            {statusAnnouncement}
                         </p>
 
-                        {playerPage.data.length > 0 ? (
-                            <div
-                                className={cn(
-                                    'grid gap-4 sm:grid-cols-2 lg:grid-cols-3',
-                                    loading && 'opacity-60',
-                                )}
-                            >
-                                {playerPage.data.map((player) => (
-                                    <PlayerCard
-                                        key={player.id}
-                                        player={player}
-                                    />
-                                ))}
-                            </div>
-                        ) : (
-                            <DataEmptyState
-                                icon={UserSearch}
-                                title={
-                                    hasQuery
-                                        ? 'No player profile to show'
-                                        : 'Search for a player'
-                                }
-                                description={
-                                    meta.message ??
-                                    (hasQuery
-                                        ? 'No player matched this lookup. Try a different name or provider ID.'
-                                        : 'Use the lookup form above to load verified profile data from the server-side provider integration.')
-                                }
-                            />
-                        )}
+                        <div
+                            aria-busy={loading}
+                            className={cn(
+                                'space-y-5 transition-opacity',
+                                loading && 'opacity-60',
+                            )}
+                        >
+                            {playerPage.data.length > 0 ? (
+                                <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                                    {playerPage.data.map((player) => (
+                                        <PlayerCard
+                                            key={player.id}
+                                            player={player}
+                                            action={
+                                                <Button
+                                                    asChild
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="w-full"
+                                                >
+                                                    <Link
+                                                        href={players.url({
+                                                            query: {
+                                                                id: player.id,
+                                                                season: filters.season,
+                                                            },
+                                                        })}
+                                                        preserveScroll
+                                                    >
+                                                        <UserSearch
+                                                            aria-hidden="true"
+                                                            className="size-4"
+                                                        />
+                                                        View{' '}
+                                                        {formatSeason(
+                                                            filters.season,
+                                                        )}{' '}
+                                                        statistics
+                                                    </Link>
+                                                </Button>
+                                            }
+                                        />
+                                    ))}
+                                </div>
+                            ) : (
+                                <DataEmptyState
+                                    icon={UserSearch}
+                                    title={
+                                        hasQuery
+                                            ? 'No player profile to show'
+                                            : 'Search for a player'
+                                    }
+                                    description={
+                                        meta.status === 'ok' ||
+                                        meta.status === 'empty'
+                                            ? hasQuery
+                                                ? 'No player matched this lookup. Try a different name or player ID.'
+                                                : 'Use the search above to find a player by name or ID.'
+                                            : (meta.message ??
+                                              'No player data is available right now. Try refreshing or starting a new lookup.')
+                                    }
+                                />
+                            )}
 
-                        <Pagination paginator={playerPage} />
+                            <Pagination paginator={playerPage} />
+                        </div>
+                    </div>
+                </section>
+
+                <section
+                    aria-labelledby="player-stats-heading"
+                    className="border-t border-border/60 pt-10"
+                >
+                    <div className="max-w-2xl">
+                        <h2
+                            id="player-stats-heading"
+                            className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+                        >
+                            Player season statistics
+                        </h2>
+                        <p className="mt-3 leading-7 text-pretty text-muted-foreground">
+                            Choose a season to load per-game averages for the
+                            player being viewed. Search results link each
+                            profile to its statistics, and a player ID lookup
+                            loads the profile and statistics together.
+                        </p>
+                    </div>
+
+                    <div className="mt-8 space-y-5">
+                        <div className="border-y border-border/70 bg-card/40 px-4 py-4 sm:px-5">
+                            <div className="grid gap-3 sm:max-w-xs">
+                                <SeasonSelect
+                                    id="player-stats-season"
+                                    seasons={seasons}
+                                    value={filters.season}
+                                    onChange={changeSeason}
+                                    disabled={loading}
+                                />
+                            </div>
+                        </div>
+
+                        <DataStatusBanner
+                            meta={statsMeta}
+                            title="Player season statistics"
+                            onRefresh={
+                                filters.id !== null ? refreshStats : undefined
+                            }
+                            refreshing={pending === 'statsRefresh'}
+                            busy={loading}
+                        />
+
+                        <div
+                            aria-busy={loading}
+                            className={cn(
+                                'space-y-5 transition-opacity',
+                                loading && 'opacity-60',
+                            )}
+                        >
+                            {playerStats ? (
+                                <PlayerStatsView
+                                    stats={playerStats}
+                                    season={playerStats.season}
+                                />
+                            ) : (
+                                <DataEmptyState
+                                    icon={UserSearch}
+                                    title={
+                                        filters.id !== null
+                                            ? 'No player statistics to show'
+                                            : 'Select a player for season statistics'
+                                    }
+                                    description={
+                                        filters.id !== null &&
+                                        (statsMeta.status === 'empty' ||
+                                            statsMeta.status === 'ok')
+                                            ? `No player statistics were returned for player ID ${filters.id} in ${formatSeason(filters.season)}. Try another season.`
+                                            : filters.id !== null
+                                              ? (statsMeta.message ??
+                                                'Player statistics are not available for this season. Try another season or refresh.')
+                                              : `Look up a player by ID or choose View ${formatSeason(filters.season)} statistics on a player profile to load season averages.`
+                                    }
+                                />
+                            )}
+                        </div>
+                    </div>
+                </section>
+
+                <section
+                    aria-labelledby="player-context-heading"
+                    className="border-t border-border/60 pt-8"
+                >
+                    <div className="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
+                        <div>
+                            <h2
+                                id="player-context-heading"
+                                className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+                            >
+                                The athlete inside the team structure
+                            </h2>
+                            <div className="mt-4 space-y-4 leading-7 text-pretty text-muted-foreground">
+                                <p>
+                                    The Teams chapter showed how franchises are
+                                    identified and grouped. This chapter changes
+                                    the scale: instead of the organization, you
+                                    are looking at one athlete at a time.
+                                </p>
+                                <p>
+                                    A player profile brings together identity,
+                                    team affiliation, physical details, and
+                                    background. Those fields help you recognize
+                                    who a player is and where they fit, while
+                                    keeping the team context from the previous
+                                    chapter in view.
+                                </p>
+                            </div>
+                            <p className="mt-6 text-sm leading-6 text-pretty text-foreground">
+                                A player profile is a record of identity and
+                                context, not a performance summary. It tells you
+                                who the athlete is and where they are listed;
+                                the Games chapter shows the matchups where teams
+                                and players meet.
+                            </p>
+                        </div>
+
+                        <div>
+                            <h2 className="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+                                What each part of a profile shows
+                            </h2>
+                            <dl className="mt-6 border-t border-border/70">
+                                {fieldGuide.map((item) => (
+                                    <div
+                                        key={item.title}
+                                        className="grid gap-2 border-b border-border/70 py-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:gap-x-5"
+                                    >
+                                        <dt className="font-display text-lg leading-snug font-semibold tracking-tight text-balance">
+                                            {item.title}
+                                        </dt>
+                                        <dd className="text-sm leading-6 text-pretty text-muted-foreground">
+                                            {item.description}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </div>
                     </div>
                 </section>
 
                 <SectionPager
                     previous={{
-                        label: 'Previous section',
-                        title: 'The Teams: Understanding the Competition',
+                        label: 'Previous chapter · Teams',
+                        title: 'The teams: the franchises behind the competition',
                         href: teams(),
+                        context:
+                            'Return to the directory and the league structure behind it.',
                     }}
                     next={{
-                        label: 'Next section',
-                        title: 'The Games: Where Performance Becomes Results',
+                        label: 'Next chapter · Games',
+                        title: 'The games: where performance meets the scoreboard',
                         href: games(),
+                        context:
+                            'See how teams and players meet on a dated scoreboard.',
                     }}
                 />
             </div>

@@ -19,6 +19,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarRail,
 } from '@/components/ui/sidebar';
 import {
     analyses,
@@ -69,16 +70,21 @@ const workspaceNavItems: NavItem[] = [
         title: 'My Analyses',
         href: analyses(),
         icon: ClipboardList,
+        activeMatch: 'prefix',
     },
 ];
 
 export function AppSidebar() {
     return (
         <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
+            <SidebarHeader className="gap-0 border-b border-sidebar-border/60 px-3 py-3">
                 <SidebarMenu>
                     <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" asChild>
+                        <SidebarMenuButton
+                            size="lg"
+                            asChild
+                            className="rounded-lg px-1.5 transition-colors hover:bg-sidebar-accent/50 focus-visible:bg-sidebar-accent/50"
+                        >
                             <Link href={dashboard()} prefetch>
                                 <AppLogo />
                             </Link>
@@ -89,12 +95,18 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <NavMain items={narrativeNavItems} label="The narrative" />
-                <NavMain items={workspaceNavItems} label="Your workspace" />
+                <NavMain
+                    items={workspaceNavItems}
+                    label="Your workspace"
+                    className="mt-1 border-t border-sidebar-border/60 pt-3 group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:border-t-0 group-data-[collapsible=icon]:pt-1.5"
+                />
             </SidebarContent>
 
-            <SidebarFooter>
+            <SidebarFooter className="border-t border-sidebar-border/60">
                 <NavUser />
             </SidebarFooter>
+
+            <SidebarRail />
         </Sidebar>
     );
 }
